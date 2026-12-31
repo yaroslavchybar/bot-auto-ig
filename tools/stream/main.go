@@ -35,17 +35,26 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() { _, _ = io.Copy(io.Discard, os.Stdin); cancel() }()
-	source := []string{"-f", "x11grab", "-framerate", "24", "-video_size", "1366x960", "-i", fmt.Sprintf(":%d.0", display)}
+	screen := fmt.Sprintf(":%d", display)
 	var input *controller
 	if os.Args[3] == "control" {
-		input, err = openDesktop(fmt.Sprintf(":%d", display))
+		input, err = openDesktop(screen)
 		if err != nil {
 			os.Exit(1)
 		}
 	}
-	if stream(ctx, ip, offer, os.Stdout, source, input) != nil {
+	if stream(ctx, ip, offer, os.Stdout, desktopSource(screen, input != nil), input) != nil {
 		os.Exit(1)
 	}
+}
+
+func desktopSource(screen string, manual bool) []string {
+	// Manual sessions already show the local pointer. A second one in the video trails it.
+	drawMouse := "1"
+	if manual {
+		drawMouse = "0"
+	}
+	return []string{"-f", "x11grab", "-draw_mouse", drawMouse, "-framerate", "24", "-video_size", "1366x960", "-i", screen + ".0"}
 }
 
 func stream(parent context.Context, ip string, offer webrtc.SessionDescription, output io.Writer, source []string, input *controller) error {

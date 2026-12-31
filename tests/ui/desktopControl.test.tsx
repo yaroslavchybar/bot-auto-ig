@@ -66,6 +66,7 @@ test('manual control toggles without a new stream and a broken channel falls bac
     press()
     expect(sent).toEqual([])
     await render(true)
+    expect(video.classList.contains('cursor-default')).toBe(true)
     const pointer = (type: string, x: number, y: number) => video.dispatchEvent(
       new PointerEvent(type, { clientX: x, clientY: y, button: 0, isPrimary: true }),
     )

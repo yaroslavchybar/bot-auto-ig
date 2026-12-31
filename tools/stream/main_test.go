@@ -5,12 +5,26 @@ import (
 	"encoding/json"
 	"io"
 	"os/exec"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/jezek/xgb/xproto"
 	"github.com/pion/webrtc/v4"
 )
+
+func TestDesktopCursor(t *testing.T) {
+	for _, tc := range []struct {
+		manual bool
+		want   string
+	}{{true, "0"}, {false, "1"}} {
+		args := desktopSource(":100", tc.manual)
+		mouse, input := slices.Index(args, "-draw_mouse"), slices.Index(args, "-i")
+		if mouse < 0 || mouse+1 >= input || args[mouse+1] != tc.want {
+			t.Errorf("manual=%t: want -draw_mouse %s before -i, got %v", tc.manual, tc.want, args)
+		}
+	}
+}
 
 func TestH264Loopback(t *testing.T) {
 	t.Run("view", func(t *testing.T) { loopback(t, false) })
