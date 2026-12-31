@@ -556,7 +556,10 @@ impl Processes {
                 let mut progress = job.progress.lock().await;
                 match kind.as_str() {
                     "worker_waiting" => {
-                        progress.due_at = api::timestamp_ms(&data["dueAt"]);
+                        progress.due_at = Some(
+                            api::timestamp_ms(&data["dueAt"])
+                                .unwrap_or_else(|| api::now_ms() + 1000),
+                        );
                     }
                     "profile_started" => {
                         if let Some(name) = data["profileName"].as_str() {

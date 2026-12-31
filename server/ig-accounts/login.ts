@@ -1,4 +1,3 @@
-import { BrowserLaunchTimeout, openBrowserSession } from '../browser/cloak.js'
 import { freshAuthenticatorCode, type IgCredentials } from './totp.js'
 import type { Page } from 'playwright-core'
 import { addLogContext, redactLogValues } from '../shared/logger.js'
@@ -126,7 +125,11 @@ export async function runBrowserLogin(
     finish(cleaned)
   }
   active.set(attemptId, { controller, done })
+  let timeoutType: typeof import('../browser/cloak.js').BrowserLaunchTimeout | undefined
   try {
+    const { BrowserLaunchTimeout, openBrowserSession } = await import('../browser/cloak.js')
+    timeoutType = BrowserLaunchTimeout
+    controller.signal.throwIfAborted()
     const session = await openBrowserSession(profileName, {
       headless: true,
       proxyOverride: proxy,
@@ -150,7 +153,7 @@ export async function runBrowserLogin(
       })
     }
   } catch (error) {
-    if (error instanceof BrowserLaunchTimeout) pendingCleanup = error.cleanup
+    if (timeoutType && error instanceof timeoutType) pendingCleanup = error.cleanup
     // Startup reports an aggregate error when its cleanup also failed.
     if (error instanceof AggregateError) cleanupFailed = true
     throw error

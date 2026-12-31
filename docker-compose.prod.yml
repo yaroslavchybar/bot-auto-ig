@@ -5,8 +5,8 @@
 # commit (:server-<sha> / :frontend-<sha>). IMAGE_TAG is written into .env
 # by the deploy workflow, which Compose reads for interpolation.
 # Runtime state lives in ~/ig-bot/data (outside the app dir,
-# which CI wipes on every deploy). Only the frontend port is published, on
-# localhost: public traffic enters through Caddy (HTTPS).
+# which CI wipes on every deploy). Caddy handles HTTPS via the local frontend.
+# Authenticated WebRTC sessions also use the published UDP range for media.
 services:
   vector:
     image: timberio/vector:0.58.0-debian
@@ -61,6 +61,8 @@ services:
     image: ghcr.io/yaroslavchybar/bot-auto-ig:server-${IMAGE_TAG:?IMAGE_TAG is required (set by CI deploy)}
     container_name: ig-bot-server
     restart: unless-stopped
+    ports:
+      - "52000-52007:52000-52007/udp"
     # The native controller allows 60s for browser worker cleanup.
     stop_grace_period: 90s
     # Written by CI from GitHub secrets on every deploy.

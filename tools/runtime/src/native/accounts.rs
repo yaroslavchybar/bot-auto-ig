@@ -376,12 +376,8 @@ impl Accounts {
             .try_lock_owned()
             .map_err(|_| profiles::conflict("Wait for the current Instagram request to finish"))
     }
-    pub async fn sync_name(
-        &self,
-        profile_id: &str,
-        account_id: &str,
-        username: &str,
-    ) -> Result<()> {
+    // Keep the login connected even when the background name repair must retry.
+    async fn sync_name(&self, profile_id: &str, account_id: &str, username: &str) -> Result<bool> {
         let result = async {
             let profile = self.profiles.by_id(profile_id).await?;
             if profile.is_null() {
@@ -399,11 +395,11 @@ impl Accounts {
         }
         .await;
         let mut body = json!({"id":account_id,"status":"connected"});
-        if let Err(error) = result {
+        if let Err(error) = &result {
             body["error"] = json!(format!("Profile name sync failed: {}", error.message));
         }
         self.store("setState", body).await?;
-        Ok(())
+        Ok(result.is_ok())
     }
     pub async fn queue(self: &Arc<Self>, profile: String) {
         let state = self.clone();
@@ -463,7 +459,7 @@ impl Accounts {
         context["accountId"] = account["id"].clone();
         context["outcome"] = json!("success");
         let result = async {
-            if profile["igLoggedIn"]==true { return self.sync_name(id,profiles::text(&account,"id"),profiles::text(&account,"username")).await; }
+            if profile["igLoggedIn"]==true { return self.sync_name(id,profiles::text(&account,"id"),profiles::text(&account,"username")).await.map(|_| ()); }
             let country = self.proxies.exit(profiles::text(&profile,"proxy"),true).await?["country"].as_str().unwrap_or("").to_owned();
             context["country"] = json!(country);
             let blocked = self.proxies.blacklist().await?;
@@ -478,6 +474,8 @@ impl Accounts {
                 let Some(exit_guard) = self.proxies.claim_exit(&ip).await else { continue; };
                 let token = uuid::Uuid::new_v4().to_string(); let proxy_id = profiles::text(proxy,"_id"); let account_id = profiles::text(&account,"id");
                 context["loginProxyId"] = json!(proxy_id);
+                let _worker = self.api.command_lease().await?;
+                if *self.stop.borrow() { return Ok(()); }
                 if self.store("claimLoginProxy",json!({"id":account_id,"loginProxyId":proxy_id,"proxy":proxy["proxy"],"token":token})).await?!=true { continue; }
                 let mut browser_finished = false;
                 let attempt = async {
@@ -541,12 +539,12 @@ impl Accounts {
         if !tasks.is_empty() || *self.stop.borrow() {
             return;
         }
-        for kind in ["login", "maintenance", "setup", "model"] {
+        for kind in ["login", "maintenance", "setup", "model", "content"] {
             let state = self.clone();
             let mut stop = self.stop.subscribe();
             tasks.push(tokio::spawn(async move {
                 loop {
-                    let work = async { match kind { "login" => state.watch_login().await, "maintenance" => state.watch_maintenance().await, "model" => state.watch_model().await, _ => state.periodic_setup().await } };
+                    let work = async { match kind { "login" => state.watch_login().await, "maintenance" => state.watch_maintenance().await, "model" => state.watch_model().await, "content" => state.periodic_recovery().await, _ => state.watch_setup(Value::Null).await } };
                     tokio::select! { _ = stop.changed() => break, result = work => if let Err(e)=result { ig_service_common::service_error("accounts.coordination_failed", &e.message); } }
                     tokio::select! { _ = stop.changed() => break, _ = tokio::time::sleep(Duration::from_secs(3)) => {} }
                 }
@@ -693,7 +691,7 @@ impl Accounts {
             }
         }
     }
-    async fn periodic_setup(&self) -> Result<()> {
+    async fn periodic_recovery(&self) -> Result<()> {
         let mut timer = tokio::time::interval(Duration::from_secs(900));
         timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
@@ -701,8 +699,6 @@ impl Accounts {
             if let Err(error) = self.recover_content_cleanup().await {
                 ig_service_common::service_error("model.content_recovery_failed", &error.message);
             }
-            self.sync_names().await?;
-            self.sweep_setup().await?;
         }
     }
     async fn recover_content_cleanup(&self) -> Result<()> {
@@ -738,47 +734,48 @@ impl Accounts {
         }
         Ok(())
     }
-    async fn sync_names(&self) -> Result<()> {
-        let key = self.credential_key()?;
-        let mut cursor: Option<String> = None;
-        loop {
-            let page = self
-                .store("connectedNames", json!({"cursor":cursor}))
+    // A cursor owns the rest of its subscription chain. Moving it drops stale pages.
+    fn watch_setup(&self, cursor: Value) -> futures_util::future::BoxFuture<'_, Result<()>> {
+        use futures_util::StreamExt;
+        Box::pin(async move {
+            let mut stream = self
+                .subscriptions
+                .subscribe("igAccounts:setupWork", json!({"cursor":cursor}))
                 .await?;
-            for row in page["page"].as_array().into_iter().flatten() {
-                let Ok(account) = account_row(&row["account"], &key) else {
-                    continue;
-                };
-                let profile = profiles::text(&account, "profileId");
-                if profile.is_empty()
-                    || row["pendingRenameFrom"].is_string()
-                    || row["profileStatus"] == "deleting"
-                    || row["profileStatus"] == "running"
-                    || row["profileUsing"] == true
-                    || (row["profileName"] == account["username"]
-                        && !profiles::text(&account, "error")
-                            .starts_with("Profile name sync failed: "))
-                {
-                    continue;
+            let mut next = Value::Null;
+            let mut tail =
+                Box::pin(std::future::pending()) as futures_util::future::BoxFuture<'_, Result<()>>;
+            let mut pending = HashMap::new();
+            let mut done = HashMap::new();
+            loop {
+                tokio::select! {
+                    result = &mut tail => return result,
+                    update = stream.next() => {
+                        let value = super::subscriptions::value(update.ok_or_else(||Failure::unavailable("Setup subscription ended"))?)?;
+                        if value["next"] != next {
+                            next = value["next"].clone();
+                            tail = if next.is_string() { self.watch_setup(next.clone()) } else { Box::pin(std::future::pending()) };
+                        }
+                        pending = value["rows"].as_array().into_iter().flatten()
+                            .map(|r| (profiles::text(r,"id").to_owned(),r.clone())).collect();
+                        done.retain(|id, row| pending.get(id) == Some(row));
+                        pending.retain(|id, _| !done.contains_key(id));
+                    }
+                    _ = tokio::time::sleep(Duration::from_secs(60)), if !pending.is_empty() => {}
                 }
-                if let Ok(_guard) = self.action_lock(profile).await {
-                    self.sync_name(
-                        profile,
-                        profiles::text(&account, "id"),
-                        profiles::text(&account, "username"),
-                    )
-                    .await?;
+                for (id, row) in std::mem::take(&mut pending) {
+                    match self.apply_setup(&row).await {
+                        Ok(()) => {
+                            done.insert(id, row);
+                        }
+                        Err(error) => {
+                            ig_service_common::service_error("model.setup_failed", &error.message);
+                            pending.insert(id, row);
+                        }
+                    }
                 }
             }
-            if page["isDone"] == true {
-                return Ok(());
-            }
-            let next = profiles::text(&page, "continueCursor").to_owned();
-            if cursor.as_deref() == Some(&next) {
-                return Err(Failure::unavailable("Pagination cursor did not advance"));
-            }
-            cursor = Some(next);
-        }
+        })
     }
 }
 fn account_row(row: &Value, key: &[u8]) -> Result<Value> {

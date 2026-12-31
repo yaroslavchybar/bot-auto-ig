@@ -1,3 +1,4 @@
+import { internal } from '../_generated/api'
 import { patchProfile } from '../workerMetadata'
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
@@ -63,7 +64,7 @@ export const finishRenameInternal = internalMutation({
 		await patchProfile(ctx, profileId, { pendingRenameFrom: undefined });
 	},
 });
-import { createProfileRow, insertProfileRow, updateProfileByNameRow, removeProfileByIdRow, syncProfileStatusRow, bulkAddProfilesToModelRow, bulkRemoveProfilesFromModelRow } from "./helpers";
+import { saveCookies, createProfileRow, insertProfileRow, updateProfileByNameRow, removeProfileByIdRow, syncProfileStatusRow, bulkAddProfilesToModelRow, bulkRemoveProfilesFromModelRow } from "./helpers";
 
 /** Create a batch and reserve permanent proxies in one Convex transaction. */
 export const createForModelInternal = internalMutation({
@@ -190,3 +191,25 @@ export const bulkRemoveFromModel = mutation({
 		return await bulkRemoveProfilesFromModelRow(ctx, args.profileIds, args.modelId);
 	},
 });
+
+// Each batch advances the cursor atomically so deploys can safely retry.
+export const migrateRuntime = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const name = 'separate-cookies-v1'
+    const state = await ctx.db.query('runtimeMigrations').withIndex('by_name', q => q.eq('name', name)).unique()
+    if (state?.done) return
+    const batch = await ctx.db.query('profiles').paginate({
+      cursor: state?.cursor ?? null, numItems: 50, maximumBytesRead: 2_000_000,
+    })
+    for (const row of batch.page) {
+      if (row.cookiesJson === undefined && row.instagramSessionId === undefined) continue
+      const hasInstagramSession = await saveCookies(ctx, row._id, row.cookiesJson, row.instagramSessionId)
+      await patchProfile(ctx, row._id, { hasInstagramSession, cookiesJson: undefined, instagramSessionId: undefined })
+    }
+    const progress = { name, cursor: batch.continueCursor, done: batch.isDone }
+    if (state) await ctx.db.patch(state._id, progress)
+    else await ctx.db.insert('runtimeMigrations', progress)
+    if (!batch.isDone) await ctx.scheduler.runAfter(0, internal.profiles.mutations.migrateRuntime, {})
+  },
+})

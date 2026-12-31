@@ -29,7 +29,7 @@ test('a replaced browser cannot clear runtime status or overwrite its successor 
   await save('new-owner', 'new-cookie')
   expect(await status('old-owner', 'idle')).toBe(false)
   await expect(save('old-owner', 'stale-cookie')).rejects.toThrow(/no longer owns/)
-  const active = await t.run((ctx) => ctx.db.get(id))
+  const active = await t.query(internal.profiles.queries.getByIdInternal, { profileId: id })
   expect(active).toMatchObject({
     status: 'running',
     inUse: true,
@@ -45,7 +45,7 @@ test('a replaced browser cannot clear runtime status or overwrite its successor 
   ).rejects.toThrow(/Close the browser/)
   await status('new-owner', 'idle')
   await expect(save('new-owner', 'late-cookie')).rejects.toThrow(/no longer owns/)
-  expect(await t.run((ctx) => ctx.db.get(id))).toMatchObject({
+  expect(await t.query(internal.profiles.queries.getByIdInternal, { profileId: id })).toMatchObject({
     status: 'idle',
     inUse: false,
     instagramSessionId: 'new-cookie',

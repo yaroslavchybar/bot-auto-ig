@@ -271,10 +271,35 @@ bounded, redacted stdout/stderr diagnostics; malformed control frames are diagno
 `frontend` 5173, `server` 3001, Rust spoofer 3002, Rust VNC gateway 3003.
 The server's Rust controller hosts the VNC gateway on port 3003 and the helper
 on loopback port 3004. Bun worker commands use
-loopback port 3005; only the Rust API on 3001 is public. Browser workers, TigerVNC, and Fluxbox stay in the server
+loopback port 3005. In production Rust starts the command worker on demand and
+releases it within 30 seconds after its last request. Browser workers, TigerVNC, and Fluxbox stay in the server
 container. Desktops are created only when needed; RFB ports 5901–5950 bind only
 to loopback. The gateway maps `/vnc/6081/websockify`
 through `/vnc/6130/websockify` to those ports with bounded, asynchronous writes.
+
+All sessions prefer H.264 over WebRTC. The browser sends an authenticated
+offer to `/api/displays/{port}/stream`. Rust starts one Pion helper per viewed
+display, with a limit of two per server. FFmpeg starts after the peer connects
+and sends 1024 × 720 video at up to 24 fps. Each display keeps its existing size.
+Production needs the VPS public IPv4 address in `WEBRTC_PUBLIC_IP` and inbound
+UDP 52000–52007. CI uses the VPS host value. If it is a hostname, set an
+IPv4 address instead. The Docker development mapping is for local viewers.
+Manual displays also negotiate an ordered WebRTC data channel. Taking control
+enables input without reconnecting. The helper sends keyboard, pointer and
+wheel events to X11 using XTEST. Losing focus, locking control or disconnecting
+releases held keys and buttons. Clipboard text and file transfers use the
+authenticated HTTP endpoints. Automation displays only receive video.
+
+If video or control fails, the browser loads noVNC and connects via WebSocket.
+Extra viewers also use VNC. Quality starts at 4 and compression at 1. Browsers
+that report link speed or latency adjust both when conditions change.
+
+CI runs `profiles/mutations:migrateRuntime` after Convex deployment. It moves
+cookie jars and session IDs into `profileCookies` in resumable batches.
+The migration preserves browser ownership and visibility settings. Use
+`bunx convex run profiles/mutations:migrateRuntime` on an existing local
+development database after pushing the schema. New profiles already use
+the separate table.
 
 Install Rust **1.98.1**, then run `cargo build --workspace` before local development
 or server tests. `bun run build` also builds release Rust binaries. Outside Docker,
@@ -407,7 +432,7 @@ areas: `tools/runtime/src/api/`, `tools/runtime/src/scraper/`,
   coalesce in Rust. Event sockets have a 1 MiB message limit and five-second send
   timeouts; lagging clients disconnect when the bounded broadcast queue overflows.
 
-- Live VNC streams disconnect while the tab or viewer is hidden/off-screen and
+- Live desktop streams disconnect while the tab or viewer is hidden/off-screen and
   reconnect when visible. Failed connections back off to a 30-second retry delay.
 - Display-session watchers pause background polling and do not retain log feeds.
 

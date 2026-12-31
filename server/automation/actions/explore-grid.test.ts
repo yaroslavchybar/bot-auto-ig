@@ -148,3 +148,12 @@ test('tile numbers resolve to original hrefs and a changing grid is skipped befo
     SessionEnded,
   )
 })
+
+test('direct viewport composition matches a separately cropped row', async () => {
+  const crop = gridCrop(row, { width: 1440, height: 680 })
+  const image = await sharp({ create: { width: 1440, height: 680, channels: 3, background: '#334455' } })
+    .composite([{ input: Buffer.from('<svg width="1440" height="680"><circle cx="500" cy="240" r="140" fill="red"/></svg>') }])
+    .png().toBuffer()
+  const source = await sharp(image).extract({ left: crop.x, top: crop.y, width: crop.width, height: crop.height }).png().toBuffer()
+  assert.deepEqual(await numberGridScreenshot(image, row, crop, true), await numberGridScreenshot(source, row, crop))
+})

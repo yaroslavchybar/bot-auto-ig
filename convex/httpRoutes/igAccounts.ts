@@ -49,10 +49,6 @@ export function registerIgAccountRoutes(http: HttpRouter): void {
               cursor: body.cursor,
             }),
           )
-        case 'connectedNames':
-          return jsonResponse(
-            await ctx.runQuery(internal.igAccounts.connectedNamesInternal, { cursor: body.cursor }),
-          )
         case 'loginProxies':
           return jsonResponse(await ctx.runQuery(internal.proxies.loginInternal, {}))
         case 'claimLoginProxy':
@@ -71,6 +67,8 @@ export function registerIgAccountRoutes(http: HttpRouter): void {
             token: body.token,
           })
           return jsonResponse({ ok: true })
+        case 'modelSetupByProfile':
+          return jsonResponse(await ctx.runQuery(internal.modelSetup.modelSetupByProfile, { profileId: body.profileId }))
         case 'modelSetupList':
           return jsonResponse(await ctx.runQuery(internal.modelSetup.modelSetupListInternal, {}))
         case 'modelSetupEnroll':

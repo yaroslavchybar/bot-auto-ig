@@ -1,4 +1,11 @@
 # syntax=docker/dockerfile:1.7
+FROM golang:1.26-bookworm AS stream-build
+WORKDIR /build
+COPY --from=repo_root tools/stream/go.mod tools/stream/go.sum ./
+RUN go mod download
+COPY --from=repo_root tools/stream/ ./
+RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags="-s -w" -o /ig-stream .
+
 FROM rust:1.98.1-bookworm AS chef
 WORKDIR /build
 RUN cargo install cargo-chef --version 0.1.78 --locked
@@ -111,6 +118,7 @@ COPY --from=repo_root server ./server
 RUN bun run --filter anti-server build
 
 FROM browser-deps AS server-runtime
+COPY --from=stream-build /ig-stream /usr/local/bin/ig-stream
 COPY --from=rust-build /build/target/release/ig-runtime /usr/local/bin/ig-runtime
 COPY --chmod=755 scripts/seed-cloak-cache.sh /app/server/scripts/seed-cloak-cache.sh
 COPY --from=app-build /app/server/dist /app/server/dist

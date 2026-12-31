@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import RFB from '@novnc/novnc'
+import type RFB from '@novnc/novnc'
 import { toast } from 'sonner'
 import { apiFetch } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -8,11 +8,15 @@ import { Button } from '@/components/ui/button'
 import { useViewerVisibility } from '../hooks/useViewerVisibility'
 import { buildVncWebSocketUrl } from '../utils/buildVncWebSocketUrl'
 import { attachClipboardBridge } from '../utils/clipboardBridge'
+import { connection, vncQuality, watchDesktop } from '../utils/stream'
+import { attachDesktopInput } from '../utils/desktopInput'
 import { VncFilePicker } from './VncFilePicker'
 import { attachRfbListeners, type OverlayState } from '../utils/connectionEvents'
 
 interface VncViewerProps {
   vncPort: number
+  displayId?: string
+  manual: boolean
   url?: string
   className?: string
   interactive?: boolean
@@ -57,10 +61,22 @@ function useRfbConnection(
     text: 'Connecting to display...',
   })
   const [reconnectKey, setReconnectKey] = useState(0)
+  const [Client, setClient] = useState<typeof RFB>()
+
+  useEffect(() => {
+    if (!enabled || Client) return
+    let disposed = false
+    void import('@novnc/novnc').then(({ default: Rfb }) => {
+      if (!disposed) setClient(() => Rfb)
+    }).catch(() => {
+      if (!disposed) setConnectionOverlay({ tone: 'error', text: 'Could not load VNC. Reload to retry.' })
+    })
+    return () => { disposed = true }
+  }, [enabled, Client])
 
   useEffect(() => {
     const screen = screenRef.current
-    if (!screen || !enabled) return
+    if (!screen || !enabled || !Client) return
 
     const lifecycle = { disposed: false, terminalFailure: false }
 
@@ -92,9 +108,13 @@ function useRfbConnection(
     }
 
     screen.replaceChildren()
-    const rfb = new RFB(screen, url)
+    const rfb = new Client(screen, url)
     rfbRef.current = rfb
     configureRfb(rfb, interactiveRef)
+    const network = connection()
+    const tune = () => Object.assign(rfb, vncQuality(network))
+    tune()
+    network?.addEventListener('change', tune)
     attachRfbListeners(
       rfb,
       lifecycle,
@@ -128,12 +148,13 @@ function useRfbConnection(
 
     return () => {
       lifecycle.disposed = true
+      network?.removeEventListener('change', tune)
       clearReconnectTimer()
       clipboard.dispose()
       if (clipboardRef.current === clipboard) clipboardRef.current = null
       detachAndDisconnect(rfb, rfbRef, screen)
     }
-  }, [enabled, reconnectKey, url, vncPort, screenRef, rfbRef, interactiveRef, clipboardRef])
+  }, [enabled, Client, reconnectKey, url, vncPort, screenRef, rfbRef, interactiveRef, clipboardRef])
 
   return { connectionOverlay }
 }
@@ -181,9 +202,11 @@ function VncConnectionOverlay({ overlay }: { overlay: OverlayState }) {
 
 export function VncViewer({
   vncPort,
+  displayId,
+  manual,
   url = buildVncWebSocketUrl(vncPort),
   className,
-  interactive = true,
+  interactive = false,
 }: VncViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const screenRef = useRef<HTMLDivElement>(null)
@@ -191,6 +214,28 @@ export function VncViewer({
   const interactiveRef = useRef(interactive)
   const clipboardRef = useRef<ClipboardBridge | null>(null)
   const { enabled, visible } = useViewerVisibility(containerRef, 3000)
+  const video = useRef<HTMLVideoElement>(null)
+  const [fallback, setFallback] = useState(false)
+  const [control, setControl] = useState<RTCDataChannel | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const streaming = !fallback && Boolean(displayId) && typeof RTCPeerConnection !== 'undefined'
+  useEffect(() => {
+    if (!streaming || !enabled || !video.current || !displayId) return
+    const stop = watchDesktop(video.current, vncPort, displayId, () => setFallback(true),
+      manual ? setControl : undefined)
+    return () => {
+      stop()
+      setPlaying(false)
+      setControl(null)
+    }
+  }, [enabled, streaming, displayId, manual, vncPort])
+
+  const controlling = manual && interactive && visible && enabled && streaming && playing && !!control
+  useEffect(() => {
+    if (!controlling || !video.current || !control || !displayId) return
+    return attachDesktopInput(video.current, control, vncPort, displayId, () => setFallback(true))
+  }, [controlling, control, vncPort, displayId])
+
   const [fullscreen, setFullscreen] = useState(false)
   useEffect(() => {
     const update = () => setFullscreen(document.fullscreenElement === containerRef.current)
@@ -210,7 +255,7 @@ export function VncViewer({
 
   useSyncInteractive(interactive && visible, rfbRef, interactiveRef, clipboardRef)
   const { connectionOverlay } = useRfbConnection(
-    enabled,
+    enabled && !streaming,
     url,
     vncPort,
     screenRef,
@@ -228,7 +273,20 @@ export function VncViewer({
         ref={screenRef}
         className={cn('absolute inset-0 h-full w-full', !interactive && 'pointer-events-none')}
       />
-      <VncConnectionOverlay overlay={connectionOverlay} />
+      {streaming ? (
+        <video
+          ref={video}
+          onPlaying={() => setPlaying(true)}
+          muted playsInline autoPlay disablePictureInPicture
+          aria-label="Remote desktop"
+          tabIndex={controlling ? 0 : -1}
+          className={cn('absolute inset-0 h-full w-full object-contain',
+            controlling ? 'touch-none cursor-default' : 'pointer-events-none')}
+        />
+      ) : <VncConnectionOverlay overlay={connectionOverlay} />}
+      {streaming && enabled && (!playing || (interactive && !control)) && (
+        <VncConnectionOverlay overlay={{ tone: 'info', text: playing ? 'Connecting controls...' : 'Connecting to display...' }} />
+      )}
       {interactive && <VncFilePicker key={vncPort} vncPort={vncPort} visible={visible} />}
       <Button
         type="button"

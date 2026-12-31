@@ -63,6 +63,7 @@ export async function numberGridScreenshot(
   screenshot: Buffer,
   tiles: readonly GridTile[],
   crop: Box,
+  fullViewport = false,
 ): Promise<Buffer> {
   const labels = tiles
     .map((tile, index) => {
@@ -74,15 +75,19 @@ export async function numberGridScreenshot(
   const overlay = Buffer.from(
     `<svg width="${crop.width}" height="${crop.height}" xmlns="http://www.w3.org/2000/svg">${labels}</svg>`,
   )
-  const numbered = await sharp(screenshot)
-    .composite([{ input: overlay }])
-    .png()
-    .toBuffer()
+  const frame = sharp(screenshot)
+  if (fullViewport)
+    frame.extract({ left: crop.x, top: crop.y, width: crop.width, height: crop.height })
+  const numbered = frame.composite([{ input: overlay }])
+  // Sharp resizes before compositing. Keep the labels in source coordinates.
+  if (crop.width <= 1280) {
+    const jpeg = await numbered.clone().jpeg({ quality: 65 }).toBuffer()
+    if (jpeg.length <= MAX_GRID_IMAGE_BYTES) return jpeg
+  }
+  const { data, info } = await numbered.raw().toBuffer({ resolveWithObject: true })
   for (const width of [1280, 960, 720]) {
-    const result = await sharp(numbered)
-      .resize({ width, withoutEnlargement: true })
-      .jpeg({ quality: 65 })
-      .toBuffer()
+    if (width >= crop.width) continue
+    const result = await sharp(data, { raw: info }).resize({ width }).jpeg({ quality: 65 }).toBuffer()
     if (result.length <= MAX_GRID_IMAGE_BYTES) return result
   }
   throw new Error('Post grid screenshot exceeds the image size budget')
@@ -103,11 +108,7 @@ export async function captureGridScreenshot(
   const crop = gridCrop(tiles, viewport)
   const viewportImage = await captureViewportScreenshot(page, session)
   if (!sameGridTiles(tiles, await readTiles())) throw new Error('Post grid moved during capture')
-  const raw = await sharp(viewportImage)
-    .extract({ left: crop.x, top: crop.y, width: crop.width, height: crop.height })
-    .png()
-    .toBuffer()
-  const screenshot = await numberGridScreenshot(raw, tiles, crop)
+  const screenshot = await numberGridScreenshot(viewportImage, tiles, crop, true)
   session.check()
   return screenshot
 }

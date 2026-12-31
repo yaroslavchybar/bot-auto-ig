@@ -94,6 +94,10 @@ async function retryStartup<T>(step: () => Promise<T>, label: string): Promise<T
 
 async function startServer(): Promise<void> {
   return logOperation('server.startup', { port: PORT }, async () => {
+    if (process.env.WORKER_ROLE === 'commands') {
+      await listen()
+      return
+    }
     // Register graceful shutdown handlers (SIGTERM/SIGINT)
     registerShutdownHandlers({ httpServer: server })
 
@@ -143,19 +147,24 @@ async function startServer(): Promise<void> {
       }
     }
 
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject)
-      server.listen(Number(PORT), '127.0.0.1', () => {
-        server.off('error', reject)
-        resolve()
-        addLogContext({ listening: true })
-      })
-    })
+    if (process.env.WORKER_ROLE !== 'bootstrap') await listen()
     await runtimeRequest('/coordination/start', { method: 'POST', body: '{}' })
   })
 }
 
-startServer().catch(async () => {
+async function listen() {
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(Number(PORT), '127.0.0.1', () => {
+      server.off('error', reject)
+      resolve()
+    })
+  })
+}
+
+startServer().then(() => {
+  if (process.env.WORKER_ROLE === 'bootstrap') process.exit(0)
+}).catch(async () => {
   // Startup emits its completion event before rejecting.
   await stopRuntime()
   process.exit(1)

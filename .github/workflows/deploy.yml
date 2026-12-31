@@ -50,6 +50,16 @@ jobs:
           key: bun-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-packages-v1-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: tools/stream/go.mod
+          cache-dependency-path: tools/stream/go.sum
+      - name: Test WebRTC with a private X display
+        working-directory: tools/stream
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg xvfb xauth
+          xvfb-run -a sh -c 'IG_STREAM_TEST_DISPLAY="$DISPLAY" go test -timeout 60s ./...'
       - run: bun run lint
       - run: bun test ./.github/scripts
       - uses: dtolnay/rust-toolchain@stable
@@ -108,7 +118,9 @@ jobs:
           restore-keys: bun-packages-v1-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
       # The deploy key scopes this push to production.
-      - run: bunx convex deploy --check-build-environment disable
+      - run: |
+          bunx convex deploy --check-build-environment disable
+          bunx convex run profiles/mutations:migrateRuntime '{}'
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
 
@@ -220,6 +232,9 @@ jobs:
     needs: [verify, deploy-convex, build-images]
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@v6
 
@@ -260,6 +275,7 @@ jobs:
           # into the :server-<sha> / :frontend-<sha> image tags.
           IMAGE_TAG=${{ github.sha }}
           SERVER_PORT=3001
+          WEBRTC_PUBLIC_IP=${{ vars.VPS_HOST }}
           ALLOWED_ORIGINS=${{ vars.APP_PUBLIC_URL }}
           # Public HTTPS base the Telegram login webhook registers against.
           PUBLIC_BASE_URL=${{ vars.APP_PUBLIC_URL }}
@@ -276,5 +292,10 @@ jobs:
           TELEGRAM_ADMIN_ID=${{ secrets.TELEGRAM_ADMIN_ID }}
           ENV
           chmod 600 .env
+          # Pull private images on a fresh VM without storing a long-lived PAT.
+          DOCKER_CONFIG=$(mktemp -d)
+          export DOCKER_CONFIG
+          trap 'rm -f "$DOCKER_CONFIG/config.json"; rmdir "$DOCKER_CONFIG"' EXIT
+          printf '%s' '${{ github.token }}' | docker login ghcr.io -u '${{ github.actor }}' --password-stdin
           sh .github/scripts/deploy-release.sh
           EOF

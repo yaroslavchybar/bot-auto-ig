@@ -40,15 +40,8 @@ impl Accounts {
         Ok(())
     }
     async fn setup_state(&self, id: &str) -> Result<Value> {
-        Ok(self
-            .store("modelSetupList", json!({}))
-            .await?
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|s| s["profileId"] == id)
-            .cloned()
-            .unwrap_or(Value::Null))
+        self.store("modelSetupByProfile", json!({"profileId": id}))
+            .await
     }
     pub async fn reconcile_setup(&self, id: &str, resolution: &str) -> Result<()> {
         if !["completed", "failed"].contains(&resolution) {
@@ -86,55 +79,36 @@ impl Accounts {
         }
         Ok(())
     }
-    pub async fn sweep_setup(&self) -> Result<()> {
-        let automations = self
-            .api
-            .convex(Method::GET, "/api/automations", None)
-            .await?;
-        let owners: HashSet<_> = automations
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|a| {
-                a["isActive"] == true
-                    && a["routine"].is_object()
-                    && a["modelIds"].as_array().is_some_and(|v| v.len() == 1)
-            })
-            .filter_map(|a| a["modelIds"][0].as_str())
-            .collect();
-        if owners.is_empty() {
+    /// Process only rows that need a name repair or model enrollment.
+    pub(super) async fn apply_setup(&self, row: &Value) -> Result<()> {
+        let id = profiles::text(row, "id");
+        let rename = if let Some(name) = row["name"].as_str() {
+            row["retryName"] == true
+                || super::username_hash(&self.credential_key()?, name) != row["usernameHash"]
+        } else {
+            false
+        };
+        if !rename && !row["enroll"].is_string() {
             return Ok(());
         }
-        let profiles = self.profiles.list().await?;
-        let existing = self.store("modelSetupList", json!({})).await?;
-        for profile in profiles.as_array().into_iter().flatten() {
-            if profile["paused"] == true
-                || profile["igLoggedIn"] != true
-                || profile["status"] == "deleting"
-            {
-                continue;
-            }
-            let Some(model) = profile["modelId"].as_str().filter(|id| owners.contains(id)) else {
-                continue;
-            };
-            let id = profiles::text(profile, "id");
-            if existing
-                .as_array()
-                .into_iter()
-                .flatten()
-                .any(|s| s["profileId"] == id && s["modelId"] == model)
-            {
-                continue;
-            }
-            let account = match self.account_for_profile(id).await {
-                Ok(account) => account,
-                Err(error) => {
-                    ig_service_common::service_error("model.enrollment_failed", &error.message);
-                    continue;
-                }
-            };
-            if account["browserLoggedInAt"].is_number() || account["status"] == "connected" {
-                self.store("modelSetupEnroll",json!({"profileId":id,"modelId":model,"startedAt":api::timestamp_ms(&account["browserLoggedInAt"]).unwrap_or(api::now_ms())})).await?;
+        let _guard = self.action_lock(id).await?;
+        let account = self.account_for_profile(id).await?;
+        if account["status"] != "connected" {
+            return Ok(());
+        }
+        if let Some(model) = row["enroll"].as_str() {
+            self.store("modelSetupEnroll",json!({"profileId":id,"modelId":model,"startedAt":api::timestamp_ms(&account["browserLoggedInAt"]).unwrap_or(api::now_ms())})).await?;
+        }
+        if rename {
+            let synced = self
+                .sync_name(
+                    id,
+                    profiles::text(&account, "id"),
+                    profiles::text(&account, "username"),
+                )
+                .await?;
+            if !synced {
+                return Err(profiles::conflict("Profile name sync needs retry"));
             }
         }
         Ok(())

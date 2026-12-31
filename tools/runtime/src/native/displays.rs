@@ -19,6 +19,7 @@ use std::{
 use tokio::sync::{Mutex, Semaphore};
 mod clipboard;
 mod pointer;
+mod stream;
 pub use pointer::upgrade as pointer;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -37,6 +38,7 @@ type Capture = Arc<dyn Fn(u16) -> Result<Vec<u8>> + Send + Sync>;
 struct Session {
     info: Display,
     preview: Mutex<Preview>,
+    stream: Mutex<stream::Viewer>,
     clipboard: Mutex<Option<clipboard::Clipboard>>,
 }
 pub struct Displays {
@@ -55,6 +57,15 @@ impl Displays {
         let session = self
             .desktop_session(port, request.method() != reqwest::Method::GET)
             .await?;
+        let axum::extract::Query(params) =
+            axum::extract::Query::<HashMap<String, String>>::try_from_uri(request.uri())
+                .map_err(|_| Failure::invalid("Invalid clipboard query"))?;
+        if params
+            .get("displayId")
+            .is_some_and(|id| id != &session.info.id)
+        {
+            return Err(Failure::missing("Display session ended"));
+        }
         let input = if request.method() == reqwest::Method::POST {
             let body = super::body(request).await?;
             let text = body["text"]
@@ -441,6 +452,7 @@ async fn linux_lease(
         let session = Arc::new(Session {
             info,
             preview: Mutex::new(None),
+            stream: Default::default(),
             clipboard: Mutex::new(None),
         });
         sessions.insert(session.info.vnc_port, session.clone());
@@ -469,6 +481,7 @@ async fn linux_lease(
         loop { tokio::select! { _ = &mut owner => break, _ = health.tick() => { if children.iter_mut().any(|(_, child)| !matches!(child.try_wait(), Ok(None))) { break; } } } }
         Ok(())
     }.await;
+    session.stream.lock().await.close().await;
     // Stop clipboard readers before taking down their X11 connection.
     let mut clipboard = session.clipboard.lock().await;
     if let Some(worker) = clipboard.take() {
@@ -678,6 +691,7 @@ mod tests {
                 status: "active".into(),
             },
             preview: Mutex::new(None),
+            stream: Default::default(),
             clipboard: Mutex::new(None),
         })
     }
@@ -691,6 +705,20 @@ mod tests {
         Arc::get_mut(&mut state).unwrap().capture = Some(capture);
         (root, state)
     }
+    #[tokio::test]
+    async fn clipboard_rejects_previous_display_on_reused_port() {
+        let (_root, state) = state(Arc::new(|_| Ok(vec![])));
+        state.sessions.lock().await.insert(6081, session(6081));
+        let request = axum::extract::Request::builder()
+            .uri("/?displayId=old")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert_eq!(
+            state.clipboard(6081, request).await.unwrap_err().message,
+            "Display session ended"
+        );
+    }
+
     #[tokio::test]
     async fn queued_clipboard_requests_cannot_reopen_a_worker_after_session_cleanup() {
         use axum::{

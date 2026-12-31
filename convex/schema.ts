@@ -241,7 +241,15 @@ export default defineSchema({
     name: v.string(),
   }).index('by_model_group', ['modelId', 'group']),
 
+  runtimeMigrations: defineTable({ name: v.string(), cursor: v.union(v.string(), v.null()), done: v.boolean() })
+    .index('by_name', ['name']),
+  profileCookies: defineTable({
+    profileId: v.id('profiles'),
+    cookiesJson: v.optional(v.string()),
+    instagramSessionId: v.optional(v.string()),
+  }).index('by_profile', ['profileId']),
   profiles: defineTable({
+    hasInstagramSession: v.optional(v.boolean()),
     unreadChatCount: v.optional(v.number()),
     unreadChatsCheckedAt: v.optional(v.number()),
     paused: v.optional(v.boolean()),
@@ -269,6 +277,7 @@ export default defineSchema({
     .index('by_name', ['name'])
     .index('by_status', ['status'])
     .index('by_model', ['modelId'])
+    .index('by_logged_in', ['igLoggedIn'])
     .index('by_rename', ['pendingRenameFrom'])
     .index('by_created', ['createdAt']),
   // Worker subscriptions only depend on these small, independently changing projections.

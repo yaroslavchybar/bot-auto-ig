@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 
-test('a resting routine yields its deadline and closes its realtime subscription', () => {
+test('a resting routine yields to the native scheduler and closes its realtime subscription', () => {
   execFileSync('bun', ['--eval', `
     import assert from 'node:assert/strict'
     import { mock } from 'bun:test'
@@ -29,7 +29,7 @@ test('a resting routine yields its deadline and closes its realtime subscription
         automation: { _id: 'routine', nodes: [], edges: [], modelIds: ['list'], routine: { headless: true } } })
       assert.equal(closed, 1)
       assert.equal(events.at(-1).type, 'worker_waiting')
-      assert.equal(events.at(-1).dueAt, dueAt)
+      assert.equal(events.at(-1).dueAt, undefined)
       assert.ok(!events.some(event => event.type === 'profile_started'))
     } finally { process.stdout.write = write }
   `], { cwd: process.cwd(), stdio: 'pipe', timeout: 10_000 })

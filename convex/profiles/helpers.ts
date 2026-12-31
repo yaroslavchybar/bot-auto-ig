@@ -3,7 +3,7 @@ import { syncProxyUsage } from '../proxyUsage'
 import { patchProfile, syncWorkerProfile } from '../workerMetadata'
 import { deleteProfileData } from './cleanup'
 import { DEFAULT_MAX_PROFILES, proxyKey, resolveMaxProfiles, cleanProxyFields } from '../proxies';
-import type { MutationCtx } from '../_generated/server';
+import type { QueryCtx, MutationCtx } from '../_generated/server';
 import type { Doc, Id } from '../_generated/dataModel';
 import { recordedPostsReady } from '../modelSetupPolicy';
 
@@ -89,6 +89,30 @@ async function assertProxyLimit(ctx: any, proxyRaw: unknown, proxyTypeRaw: unkno
 	}
 }
 
+function cookieRow(ctx: QueryCtx, id: Id<'profiles'>) {
+  return ctx.db.query('profileCookies').withIndex('by_profile', q => q.eq('profileId', id)).unique()
+}
+
+// Only single-profile reads for the editor and browser need the cookie jar.
+export async function withCookies(ctx: QueryCtx, profile: Doc<'profiles'> | null) {
+  if (!profile) return null
+  const jar = await cookieRow(ctx, profile._id)
+  return jar ? { ...profile, cookiesJson: jar.cookiesJson, instagramSessionId: jar.instagramSessionId } : profile
+}
+
+export async function saveCookies(ctx: MutationCtx, profileId: Id<'profiles'>,
+  cookiesJson: string | undefined, instagramSessionId = sessionIdFromCookies(cookiesJson ?? '')) {
+  const old = await cookieRow(ctx, profileId)
+  if (!cookiesJson && !instagramSessionId) {
+    if (old) await ctx.db.delete(old._id)
+  } else if (!old) {
+    await ctx.db.insert('profileCookies', { profileId, cookiesJson, instagramSessionId })
+  } else if (old.cookiesJson !== cookiesJson || old.instagramSessionId !== instagramSessionId) {
+    await ctx.db.patch(old._id, { cookiesJson, instagramSessionId })
+  }
+  return Boolean(instagramSessionId)
+}
+
 export async function listProfileRows(ctx: any) {
 	const rows = await ctx.db.query("profiles").collect();
 	rows.sort((a: any, b: any) => a.createdAt - b.createdAt);
@@ -102,7 +126,7 @@ export async function getProfileByNameRow(ctx: any, name: string) {
 		.query("profiles")
 		.withIndex("by_name", (q: any) => q.eq("name", cleaned))
 		.first();
-	return row ?? null;
+	return withCookies(ctx, row);
 }
 
 export async function createProfileRow(ctx: any, args: any) {
@@ -116,7 +140,7 @@ export async function createProfileRow(ctx: any, args: any) {
 	await assertProxyLimit(ctx, proxy, args.proxyType, null);
 	const id = await insertProfileRow(ctx, { ...args, name, proxy, cookiesJson: cookiesJsonRaw });
 	await ensureProxySaved(ctx, proxy, args.proxyType, name);
-	return await ctx.db.get(id);
+	return withCookies(ctx, await ctx.db.get(id));
 }
 
 /** Insert a profile after its name and proxy capacity have been checked. */
@@ -129,14 +153,14 @@ export async function insertProfileRow(ctx: any, args: any) {
 		proxy: args.proxy,
 		proxyType: args.proxyType,
 		status: "idle",
-		cookiesJson: cookiesJsonRaw ? cookiesJsonRaw : undefined,
-		instagramSessionId: sessionIdFromCookies(cookiesJsonRaw),
+		hasInstagramSession: Boolean(sessionIdFromCookies(cookiesJsonRaw)),
 		inUse: false,
 		fingerprintOs: args.fingerprintOs,
 		fingerprintSeed: args.fingerprintSeed,
 		modelId: args.modelId,
 		lastOpenedAt: undefined,
 	});
+	if (cookiesJsonRaw) await saveCookies(ctx, id, cookiesJsonRaw);
 	await syncProxyUsage(ctx, { _id: id, name: args.name, proxy: args.proxy, proxyType: args.proxyType });
 	await syncWorkerProfile(ctx, (await ctx.db.get(id))!);
 	return id;
@@ -180,8 +204,9 @@ export async function updateProfileByNameRow(ctx: any, args: any) {
 	}
 	if (typeof args.cookiesJson === "string") {
 		const cleaned = args.cookiesJson.trim();
-		next.cookiesJson = cleaned ? cleaned : undefined;
-		next.instagramSessionId = sessionIdFromCookies(cleaned);
+		next.hasInstagramSession = await saveCookies(ctx, existing._id, cleaned || undefined);
+		next.cookiesJson = undefined;
+		next.instagramSessionId = undefined;
 		if (args.browserSessionId === undefined) next.browserSessionRevision = (existing.browserSessionRevision ?? 0) + 1;
 	}
 	const effectiveProxyByName = typeof args.proxy === "string" ? args.proxy : existing.proxy;
@@ -198,7 +223,7 @@ export async function updateProfileByNameRow(ctx: any, args: any) {
 		typeof args.proxyType === "string" ? args.proxyType : existing.proxyType,
 		name,
 	);
-	return await ctx.db.get(existing._id);
+	return withCookies(ctx, await ctx.db.get(existing._id));
 }
 
 export async function removeProfileByIdRow(ctx: MutationCtx, profileId: Id<'profiles'>) {

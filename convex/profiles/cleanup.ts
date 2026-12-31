@@ -30,6 +30,7 @@ export async function deleteProfileData(ctx: MutationCtx, profileId: Id<'profile
     'requestReplies',
     'warmupStates',
     'modelSetupStates',
+    'profileCookies',
     'scraperProfiles',
     'scraperRequestUsage',
     'ownPostLikerSnapshots',

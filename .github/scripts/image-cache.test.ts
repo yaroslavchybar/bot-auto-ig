@@ -34,6 +34,7 @@ function fixture(
 describe('image reuse', () => {
   test('finds all current base images without inspecting local stages or contexts', () => {
     expect(baseImages(readFileSync('server/Dockerfile', 'utf8'))).toEqual([
+      'golang:1.26-bookworm',
       'rust:1.98.1-bookworm',
       'oven/bun:1.4.4-debian',
     ])
@@ -101,6 +102,7 @@ describe('image reuse', () => {
     expect(imageInputs.frontend).toContain('convex')
     expect(imageInputs.frontend).toContain('server/shared')
     expect(imageInputs.server).toContain('frontend/package.json')
+    expect(imageInputs.server).toContain('tools/stream')
   })
 })
 

@@ -102,7 +102,7 @@ function VncMissingParamsView({
 
 /* ── Control handoff ──
  *
- * An automation session has a live agent driving the browser, so enabling VNC
+ * An automation session has a live agent driving the browser, so enabling remote
  * input directly would race the agent. Taking control therefore stops the
  * automation first and waits for the server ack. The stop kills the worker
  * (and its browser stream), so input stays locked and the UI says so.
@@ -251,6 +251,9 @@ function VncMobileLayout({
         <div className="h-[50vh] min-h-[320px] overflow-hidden rounded-[4px] border border-line-soft bg-black">
           <Suspense fallback={<div className="h-full w-full bg-overlay" />}>
             <VncViewer
+              key={session.id}
+              displayId={session.id}
+              manual={handoff.isManual}
               vncPort={session.vncPort}
               url={buildVncWebSocketUrl(session.vncPort)}
               interactive={isInteractive}
@@ -447,6 +450,9 @@ function VncStreamPanel({
 
       <Suspense fallback={<div className="h-full w-full bg-overlay" />}>
         <VncViewer
+          key={session.id}
+          displayId={session.id}
+          manual={handoff.isManual}
           vncPort={session.vncPort}
           url={buildVncWebSocketUrl(session.vncPort)}
           interactive={isInteractive}

@@ -55,7 +55,11 @@ async fn helper_shutdown() {
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mode = std::env::args().nth(1).unwrap_or_else(|| "helper".into());
-    let api_state = Arc::new(api::Api::from_env()?);
+    let mut api_state = api::Api::from_env()?;
+    if mode == "supervise" {
+        api_state.commands = Some(Default::default());
+    }
+    let api_state = Arc::new(api_state);
     let app = if mode == "helper" || mode == "supervise" {
         let scraper = scraper::Scraper::start(api_state.clone())?;
         let native = native::Native::new(api_state.clone(), scraper.clone())?;
@@ -181,36 +185,26 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if !seed.success() {
         return Err("Browser cache initialization failed".into());
     }
-    let mut child = tokio::process::Command::new("bun")
-        .arg("dist/index.js")
-        .current_dir("/app/server")
-        .env("RUNTIME_MANAGED", "1")
-        .kill_on_drop(true)
-        .spawn()?;
-    let result = tokio::select! {
-        result = child.wait() => result,
-        _ = &mut server => {
-            if let Some(native) = api_state.native.get() { native.shutdown().await?; }
-            child.kill().await?;
-            return Err("Native runtime stopped unexpectedly".into());
-        },
-        _ = shutdown() => {
-            if let Some(native) = api_state.native.get() { native.shutdown().await?; }
-            #[cfg(unix)]
-            if let Some(pid) = child.id() { unsafe { libc::kill(pid as i32, libc::SIGTERM); } }
-            match tokio::time::timeout(Duration::from_secs(60), child.wait()).await {
-                Ok(result) => result,
-                Err(_) => { child.kill().await?; child.wait().await }
+    // Reconcile once. Interactive commands start a separate, short-lived Bun process.
+    let mut bootstrap = api::worker::command("bootstrap").spawn()?;
+    let commands = api_state.commands.as_ref().unwrap();
+    tokio::select! {
+        result = bootstrap.wait() => {
+            if !result?.success() { return Err("Application bootstrap failed".into()); }
+            commands.mark_ready();
+            tokio::select! {
+                result = &mut server => { result??; return Err("Native listeners stopped".into()); }
+                _ = shutdown() => {}
             }
         }
-    }?;
+        result = &mut server => { result??; return Err("Native listeners stopped".into()); }
+        _ = shutdown() => { let _ = bootstrap.kill().await; }
+    }
     if let Some(native) = api_state.native.get() {
         native.shutdown().await?;
     }
+    commands.shutdown().await;
     let _ = stop.send(true);
     let _ = tokio::time::timeout(Duration::from_secs(5), server).await;
-    if !result.success() {
-        return Err("API process stopped with an error".into());
-    }
     Ok(())
 }

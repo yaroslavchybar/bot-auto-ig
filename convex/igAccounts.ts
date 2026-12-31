@@ -117,28 +117,31 @@ export const loginWork = query({
   },
 })
 
-export const connectedNamesInternal = internalQuery({
-  args: { cursor: v.optional(v.string()) },
-  handler: async (ctx, { cursor }) => {
-    const page = await ctx.db
-      .query('igAccounts')
-      .withIndex('by_created')
-      .paginate({ cursor: cursor ?? null, numItems: 100 })
-    return {
-      ...page,
-      page: (await Promise.all(
-        page.page.map(async (account) => {
-          const profile = account.profileId ? await ctx.db.get(account.profileId) : null
-          return {
-            account: { ...account, status: connectionStatus(account, profile) },
-            profileName: profile?.name,
-            pendingRenameFrom: profile?.pendingRenameFrom,
-            profileStatus: profile?.status,
-            profileUsing: profile?.inUse,
-          }
-        }),
-      )).filter(row => row.account.status === 'connected'),
-    }
+/** Subscribe to linked profiles only. Changes to cookies or post counts don't trigger work. */
+export const setupWork = query({
+  args: { bridgeToken: v.string(), cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, { bridgeToken, cursor }) => {
+    requireServerBridgeAuth(bridgeToken)
+    const page = await ctx.db.query('profiles')
+      .withIndex('by_logged_in', q => q.eq('igLoggedIn', true))
+      .paginate({ cursor, numItems: 100 })
+    const owners = new Set((await ctx.db.query('automations').collect())
+      .flatMap(a => a.routine && a.isActive && a.modelIds?.length === 1 ? a.modelIds : []))
+    const rows = await Promise.all(page.page.map(async p => {
+      if (p.status === 'deleting' || p.pendingRenameFrom) return null
+      const account = await ctx.db.query('igAccounts').withIndex('by_profile', q => q.eq('profileId', p._id)).first()
+      if (!account || connectionStatus(account, p) !== 'connected') return null
+      const model = p.modelId && !p.paused && owners.has(p.modelId) ? p.modelId : undefined
+      const state = model ? await ctx.db.query('modelSetupStates').withIndex('by_profile', q => q.eq('profileId', p._id)).first() : null
+      return {
+        id: p._id,
+        name: !p.inUse && p.status !== 'running' ? p.name : undefined,
+        usernameHash: account.usernameHash,
+        retryName: account.error?.startsWith('Profile name sync failed: ') ?? false,
+        enroll: model && state?.modelId !== model && !state?.pending ? model : undefined,
+      }
+    }))
+    return { rows: rows.filter(row => row !== null), next: page.isDone ? null : page.continueCursor }
   },
 })
 

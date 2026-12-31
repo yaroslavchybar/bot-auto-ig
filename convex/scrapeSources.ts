@@ -449,7 +449,7 @@ export async function activeSource(
     if (!profile) throw new Error('Scraper profile was deleted')
     if (profile.paused) throw new Error('Profile is paused')
     if (scraperBusy(profile)) throw new Error('Scraper profile is busy in the browser')
-    if (!profile.instagramSessionId) throw new Error('Browser session is missing')
+    if (!(profile.hasInstagramSession ?? profile.instagramSessionId)) throw new Error('Browser session is missing')
     const post = source.currentPostId ? await ctx.db.get(source.currentPostId) : null
     if (!post || (!post.monitoring && post.takenAt < Date.now() - lookbackDays(list) * DAY))
       throw new Error('Post is outside the selected range')

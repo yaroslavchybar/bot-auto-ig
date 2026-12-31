@@ -142,7 +142,7 @@ export const maintenanceWork = query({
   },
 })
 
-import { listProfileRows, getProfileByNameRow } from './helpers'
+import { listProfileRows, getProfileByNameRow, withCookies } from './helpers'
 
 export const listInternal = internalQuery({
   args: {},
@@ -154,7 +154,7 @@ export const listInternal = internalQuery({
 export const getByIdInternal = internalQuery({
   args: { profileId: v.id('profiles') },
   handler: async (ctx, args) => {
-    return (await ctx.db.get(args.profileId)) ?? null
+    return await withCookies(ctx, await ctx.db.get(args.profileId))
   },
 })
 
@@ -168,7 +168,7 @@ export const getByNameInternal = internalQuery({
 export const getById = query({
   args: { profileId: v.id('profiles') },
   handler: async (ctx, args) => {
-    const row = (await ctx.db.get(args.profileId)) ?? null
+    const row = await withCookies(ctx, await ctx.db.get(args.profileId))
     if (!row) return null
     const { instagramSessionId: _sessionId, ...publicRow } = row
     return publicRow

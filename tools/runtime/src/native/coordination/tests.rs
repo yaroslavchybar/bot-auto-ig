@@ -116,11 +116,10 @@ async fn runtime_sweeps_reject_broken_cursors_and_use_latest_duplicate_rows() {
         let mut api = Api::from_env().unwrap();
         api.convex_url = fixture.url.clone();
         api.key = "fixture".into();
-        let before = api::now_ms();
         let result = Coordination::due(&api, "a", &json!({"modelIds":["m"]}),
             &json!({"automation":{"isActive":true},"profiles":[{"id":"p","igLoggedIn":true}],"truncated":true})).await;
         if mode == "duplicate" {
-            assert!(result.unwrap() >= before + 15 * 60_000);
+            assert_eq!(result.unwrap(), None);
         } else {
             assert!(result.is_err());
             assert!(reads.load(Ordering::Relaxed) <= 3);

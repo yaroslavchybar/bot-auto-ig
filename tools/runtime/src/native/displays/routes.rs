@@ -20,6 +20,10 @@ pub fn router() -> Router<Arc<Api>> {
         .route("/api/displays/", get(list))
         .route("/api/displays/{vncPort}/preview", get(preview))
         .route(
+            "/api/displays/{vncPort}/stream",
+            axum::routing::post(super::stream::offer),
+        )
+        .route(
             "/api/displays/{vncPort}/clipboard",
             get(clipboard).post(clipboard),
         )

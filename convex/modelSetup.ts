@@ -4,6 +4,12 @@ import { DomainError } from './errors'
 import { modelRoutine, recordedPostsReady } from './modelSetupPolicy'
 import { OUTREACH_MIN_POSTS, randomInRange, warmupPostRange } from './routinePolicy'
 
+export const modelSetupByProfile = internalQuery({
+  args: { profileId: v.id('profiles') },
+  handler: (ctx, { profileId }) => ctx.db.query('modelSetupStates')
+    .withIndex('by_profile', q => q.eq('profileId', profileId)).first(),
+})
+
 export const modelSetupListInternal = internalQuery({
   args: {},
   handler: async (ctx) => ctx.db.query('modelSetupStates').collect(),

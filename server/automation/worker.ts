@@ -28,7 +28,7 @@ import type { ActionLogger } from './actions/shared.js'
 import { captureConsole } from '../logs/console.js'
 import { attachSessionDecisions } from './actions/session-decision.js'
 import { observeAutomationUi } from './actions/observe-ui.js'
-import { routineDueAt, loadFullRuntimeSnapshot } from './readiness.js'
+import { loadFullRuntimeSnapshot } from './readiness.js'
 export { loadFullRuntimeSnapshot } from './readiness.js'
 
 type AnyRecord = Record<string, any>
@@ -293,8 +293,8 @@ export async function runAutomation(
     }
 
     if (monitor.isActive()) {
-      const snapshot = await expandedRuntimeSnapshot(automationId, lists, monitor.snapshot)
-      await event('worker_waiting', { automationId, dueAt: Math.max(Date.now() + 1000, routineDueAt(snapshot)) })
+      // Rust owns scheduling, including a fresh sweep of any unobserved tail pages.
+      await event('worker_waiting', { automationId })
       return
     }
     if (monitor.error) throw monitor.error

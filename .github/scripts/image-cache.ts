@@ -14,7 +14,7 @@ const rustInputs = [
 ]
 
 export const imageInputs = {
-  server: [...commonInputs, ...jsInputs, ...rustInputs, 'server', 'tools/runtime'],
+  server: [...commonInputs, ...jsInputs, ...rustInputs, 'server', 'tools/runtime', 'tools/stream'],
   frontend: [
     ...commonInputs,
     ...jsInputs,

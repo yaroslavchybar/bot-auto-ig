@@ -247,6 +247,8 @@ async function fixture(usernames = ['new', 'other']) {
           return reply({ ok: true })
         case 'availableCount':
           return reply({ available: accounts.length })
+        case 'modelSetupByProfile':
+          return reply(states.find(s => s.profileId === body.profileId) ?? null)
         case 'modelSetupList':
           return reply(states)
         case 'modelSetupPatch': {

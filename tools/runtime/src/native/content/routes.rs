@@ -60,7 +60,7 @@ struct ContentQuery {
     name: Option<String>,
 }
 async fn list(Services(native): Services, Path(model): Path<String>) -> Result<Json<Value>> {
-    let model = storage_key(&native.api, &model).await?;
+    let model = native.content.gallery_key(&native.api, &model).await?;
     Ok(Json(native.content.list(&model).await?))
 }
 async fn image(
@@ -68,7 +68,7 @@ async fn image(
     Path((model, kind, id)): Path<(String, String, String)>,
     Query(query): Query<ContentQuery>,
 ) -> Result<Response> {
-    let model = storage_key(&native.api, &model).await?;
+    let model = native.content.gallery_key(&native.api, &model).await?;
     native
         .content
         .image(
@@ -85,7 +85,7 @@ async fn copy_image(
     Path((model, kind, id, variant)): Path<(String, String, String, String)>,
     Query(query): Query<ContentQuery>,
 ) -> Result<Response> {
-    let model = storage_key(&native.api, &model).await?;
+    let model = native.content.gallery_key(&native.api, &model).await?;
     native
         .content
         .image(
@@ -101,7 +101,7 @@ async fn copies(
     Services(native): Services,
     Path((model, kind, id)): Path<(String, String, String)>,
 ) -> Result<Json<Value>> {
-    let model = storage_key(&native.api, &model).await?;
+    let model = native.content.gallery_key(&native.api, &model).await?;
     Ok(Json(native.content.copies(&model, &kind, &id).await?))
 }
 async fn generate(

@@ -91,6 +91,7 @@ test('encrypted IG credentials are deduplicated, assigned, and deleted with the 
 test('all account read paths use the linked profile connection after logout and login', async () => {
   const t = createConvexTest()
   const profile = (await seedProfile(t))!
+  vi.stubEnv('INTERNAL_API_KEY', 'test-bridge')
   const accountId = await t.run(async ctx => {
     const id = await ctx.db.insert('igAccounts', { usernameHash: 'connection', ciphertext: 'encrypted', status: 'connected', profileId: profile._id, createdAt: 0 })
     await ctx.db.patch(profile._id, { igAccountId: id, igLoggedIn: false })
@@ -103,7 +104,9 @@ test('all account read paths use the linked profile connection after logout and 
     expect((await t.query(internal.igAccounts.byUsernameHashInternal, { usernameHash: 'connection' }))?.status).toBe(expected)
     expect((await t.query(internal.igAccounts.byProfileInternal, { profileId: profile._id }))?.status).toBe(expected)
     expect((await t.query(internal.igAccounts.pageInternal, { cursor: null, count: 10 })).page[0].status).toBe(expected)
-    expect((await t.query(internal.igAccounts.connectedNamesInternal, {})).page).toHaveLength(loggedIn ? 1 : 0)
+    const work = await t.query(api.igAccounts.setupWork, { bridgeToken: 'test-bridge', cursor: null })
+    expect(work.rows).toHaveLength(loggedIn ? 1 : 0)
+    expect(JSON.stringify(work)).not.toContain('ciphertext')
   }
 })
 

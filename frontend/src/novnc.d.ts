@@ -14,6 +14,8 @@ declare module '@novnc/novnc' {
       },
     )
 
+    qualityLevel: number
+    compressionLevel: number
     background: string
     focusOnClick: boolean
     resizeSession: boolean

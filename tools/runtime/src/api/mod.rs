@@ -2,6 +2,7 @@ pub mod auth;
 mod events;
 #[cfg(test)]
 mod tests;
+pub mod worker;
 
 use axum::{
     body::{to_bytes, Body},
@@ -52,6 +53,7 @@ pub struct Api {
     pub auth: Arc<auth::Auth>,
     pub client: reqwest::Client,
     pub worker_url: String,
+    pub commands: Option<worker::Commands>,
     pub key: String,
     pub convex_url: String,
     slots: Arc<Semaphore>,
@@ -75,6 +77,7 @@ impl Api {
             events: tokio::sync::broadcast::channel(256).0,
             auth: Arc::new(auth::Auth::from_env(client.clone())),
             client,
+            commands: None,
             worker_url: format!("http://127.0.0.1:{}", env("WORKER_PORT", "3005")),
             key: env("INTERNAL_API_KEY", ""),
             convex_url: cloud.replace(".convex.cloud", ".convex.site"),
@@ -332,14 +335,18 @@ async fn policy(State(state): State<Arc<Api>>, request: Request, next: Next) -> 
 }
 
 async fn health(State(state): State<Arc<Api>>) -> Response {
-    let ready = state
-        .client
-        .get(format!("{}/health", state.worker_url))
-        .bearer_auth(&state.key)
-        .timeout(Duration::from_secs(2))
-        .send()
-        .await
-        .is_ok_and(|response| response.status().is_success());
+    let ready = if let Some(commands) = &state.commands {
+        commands.ready()
+    } else {
+        state
+            .client
+            .get(format!("{}/health", state.worker_url))
+            .bearer_auth(&state.key)
+            .timeout(Duration::from_secs(2))
+            .send()
+            .await
+            .is_ok_and(|response| response.status().is_success())
+    };
     if !ready {
         return error(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -413,6 +420,13 @@ async fn proxy_interest(state: Arc<Api>, request: Request, max_body: usize) -> R
                 "Request body too large",
             )
         }
+    };
+    let Ok(_lease) = state.command_lease().await else {
+        return error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "WORKER_UNAVAILABLE",
+            "Command worker unavailable",
+        );
     };
     let upstream = match state
         .client

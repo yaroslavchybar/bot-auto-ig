@@ -148,3 +148,27 @@ test('model batch creation ignores login proxies', async () => {
     modelId: model!._id, accounts: [{ id: account._id, username: 'model_account' }],
   })).rejects.toThrow(/capacity/)
 })
+
+test('migration preserves existing jars and session ownership and never restores cleared cookies', async () => {
+  const t = createConvexTest()
+  const cookiesJson = '[{"name":"sessionid","domain":".instagram.com","value":"saved"}]'
+  const profileId = await t.run(ctx => ctx.db.insert('profiles', {
+    name: 'moving', createdAt: 1, inUse: false, cookiesJson, instagramSessionId: 'saved',
+    browserSessionRevision: 7,
+  }))
+  const internalRead = () => t.query(internal.profiles.queries.getByIdInternal, { profileId })
+  expect(await internalRead()).toMatchObject({ cookiesJson, instagramSessionId: 'saved' })
+  await t.mutation(internal.profiles.mutations.migrateRuntime, {})
+  const row = await t.run(ctx => ctx.db.get(profileId))
+  expect(row).not.toHaveProperty('cookiesJson')
+  expect(row).not.toHaveProperty('instagramSessionId')
+  expect(row).toMatchObject({ hasInstagramSession: true, browserSessionRevision: 7 })
+  expect(await internalRead()).toMatchObject({ cookiesJson, instagramSessionId: 'saved' })
+  const editor = await t.query(api.profiles.queries.getById, { profileId })
+  expect(editor?.cookiesJson).toBe(cookiesJson)
+  expect(editor).not.toHaveProperty('instagramSessionId')
+  await t.mutation(internal.profiles.mutations.updateByNameInternal, { name: 'moving', oldName: 'moving', cookiesJson: '' })
+  await t.mutation(internal.profiles.mutations.migrateRuntime, {})
+  expect(await t.run(ctx => ctx.db.query('profileCookies').unique())).toBeNull()
+  expect((await internalRead())?.hasInstagramSession).toBe(false)
+})

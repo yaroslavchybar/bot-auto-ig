@@ -24,12 +24,14 @@ services:
     ports:
       - '3001:3001'
       - '127.0.0.1:3003:3003'
+      - '127.0.0.1:52000-52007:52000-52007/udp'
     volumes:
       - ./data:/app/data
     env_file:
       - .env.local
     environment:
       - SERVER_PORT=3001
+      - WEBRTC_PUBLIC_IP=127.0.0.1
       - SPOOFER_URL=http://spoofer:3002/variants
       # Same persisted-cache reasoning as prod: the 70MB GeoIP db and the
       # browser binary survive container recreates.

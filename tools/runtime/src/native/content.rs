@@ -29,6 +29,7 @@ pub struct Item {
 /// All manifest access, including browser-worker allocations, has one native owner.
 pub struct Content {
     root: PathBuf,
+    storage_keys: Mutex<Option<(std::time::Instant, HashMap<String, String>)>>,
     manifests: std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>,
     generating: std::sync::Mutex<HashSet<String>>,
     images: Arc<Semaphore>,
@@ -40,6 +41,7 @@ impl Content {
     pub fn new(root: PathBuf) -> Arc<Self> {
         Arc::new(Self {
             root,
+            storage_keys: Default::default(),
             manifests: Default::default(),
             generating: Default::default(),
             images: Arc::new(Semaphore::new(1)),
@@ -116,6 +118,38 @@ impl Content {
             return Err(Failure::missing("Model not found"));
         }
         Ok(())
+    }
+    /// Coalesce the gallery's parallel thumbnail lookups. Writes always validate live.
+    pub async fn gallery_key(&self, api: &Api, model: &str) -> Result<String> {
+        let mut cache = self.storage_keys.lock().await;
+        if let Some((at, rows)) = cache.as_ref() {
+            if at.elapsed() < std::time::Duration::from_secs(30) {
+                if let Some(key) = rows.get(model) {
+                    return Ok(key.clone());
+                }
+            }
+        }
+        let models = api
+            .convex(reqwest::Method::GET, "/api/models", None)
+            .await?;
+        let rows: HashMap<_, _> = models
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|m| {
+                let id = m["id"].as_str()?;
+                Some((
+                    id.to_owned(),
+                    m["contentKey"].as_str().unwrap_or(id).to_owned(),
+                ))
+            })
+            .collect();
+        let key = rows
+            .get(model)
+            .cloned()
+            .ok_or_else(|| Failure::invalid("Model not found"))?;
+        *cache = Some((std::time::Instant::now(), rows));
+        Ok(key)
     }
     /// Database IDs can change; uploaded content keeps its stable storage key.
     pub async fn storage_key(api: &Api, model: &str) -> Result<String> {
@@ -218,6 +252,7 @@ impl Content {
         Ok(())
     }
     pub async fn remove_model(&self, model: &str) -> Result<()> {
+        self.storage_keys.lock().await.take();
         let _lock = self.model_lock(model).await?;
         if self
             .generating
@@ -520,6 +555,41 @@ fn thumbnail(file: &Path) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn gallery_lookups_share_a_snapshot_and_removal_invalidates_it() {
+        use crate::test_support::Fixture;
+        use axum::{response::IntoResponse, Json};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let requests = Arc::new(AtomicUsize::new(0));
+        let calls = requests.clone();
+        let fixture = Fixture::start(move |_| {
+            let n = calls.fetch_add(1, Ordering::Relaxed);
+            async move {
+                Json(if n == 0 {
+                    json!([{"id":"model-1","contentKey":"stable"},{"id":"model-2"}])
+                } else {
+                    json!([])
+                })
+                .into_response()
+            }
+        })
+        .await;
+        let mut api = Api::from_env().unwrap();
+        api.key = "fixture".into();
+        api.convex_url = fixture.url.clone();
+        let root = tempfile::tempdir().unwrap();
+        let bank = Content::new(root.path().into());
+        let (a, b) = tokio::join!(
+            bank.gallery_key(&api, "model-1"),
+            bank.gallery_key(&api, "model-2")
+        );
+        assert_eq!(a.unwrap(), "stable");
+        assert_eq!(b.unwrap(), "model-2");
+        assert_eq!(requests.load(Ordering::Relaxed), 1);
+        bank.remove_model("stable").await.unwrap();
+        assert!(bank.gallery_key(&api, "model-1").await.is_err());
+        assert_eq!(requests.load(Ordering::Relaxed), 2);
+    }
     #[tokio::test]
     async fn failed_item_cleanup_keeps_its_manifest_entry_and_can_be_retried() {
         use crate::test_support::Fixture;

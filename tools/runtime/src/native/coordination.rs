@@ -163,7 +163,13 @@ impl Coordination {
                             if let Some(w) = watchers.get_mut(&id).filter(|w| w.generation == generation && w.calculation_revision == revision) {
                                 w.calculation = None;
                                 match result {
-                                    Ok(at) => { w.at = Some(at.max(w.not_before)); w.refresh = false; }
+                                    Ok(next) => {
+                                        // Tail pages have no subscription. Refresh them in Rust only.
+                                        let sweep = api::now_ms() + 15 * 60_000;
+                                        w.refresh = w.snapshot.as_ref().is_some_and(|s| s["truncated"] == true)
+                                            && next.is_none_or(|at| at > sweep);
+                                        w.at = if w.refresh { Some(sweep) } else { next.map(|at| at.max(w.not_before)) };
+                                    }
                                     Err(error) => {
                                         ig_service_common::service_error("routine.readiness_failed", &format!("{id}: {}", error.message));
                                         w.at = Some(api::now_ms() + 5000); w.refresh = true;
@@ -213,7 +219,7 @@ impl Coordination {
             }
         }
     }
-    async fn due(api: &Api, id: &str, row: &Value, snapshot: &Value) -> Result<u64> {
+    async fn due(api: &Api, id: &str, row: &Value, snapshot: &Value) -> Result<Option<u64>> {
         if snapshot["truncated"] != true {
             return Ok(due_at(snapshot, api::now_ms()));
         }
@@ -294,7 +300,7 @@ enum Work {
         id: String,
         generation: u64,
         revision: u64,
-        result: Result<u64>,
+        result: Result<Option<u64>>,
     },
     Started {
         id: String,
@@ -353,10 +359,9 @@ fn keyed(rows: &Value, field: &str) -> HashMap<String, Value> {
         .map(|r| (crate::instagram::string(&r[field]), r.clone()))
         .collect()
 }
-pub fn due_at(snapshot: &Value, now: u64) -> u64 {
-    let fallback = now + 15 * 60_000;
+fn due_at(snapshot: &Value, now: u64) -> Option<u64> {
     if snapshot.is_null() || snapshot["automation"]["isActive"] == false {
-        return fallback;
+        return None;
     }
     use chrono::{TimeZone, Utc};
     let time = Utc.timestamp_millis_opt(now as i64).single().unwrap();
@@ -370,7 +375,7 @@ pub fn due_at(snapshot: &Value, now: u64) -> u64 {
         .timestamp_millis() as u64;
     let progress = keyed(&snapshot["progress"], "profileId");
     let warmups = keyed(&snapshot["warmups"], "profileId");
-    let mut earliest = fallback;
+    let mut earliest: Option<u64> = None;
     for profile in snapshot["profiles"].as_array().into_iter().flatten() {
         if profile["paused"] == true
             || profile["igLoggedIn"] != true
@@ -382,22 +387,25 @@ pub fn due_at(snapshot: &Value, now: u64) -> u64 {
         {
             continue;
         }
+        let mut available = now;
         if let Some(status) = profile["igAccountStatus"].as_str() {
-            if status != "connected" || api::timestamp_ms(&profile["browserLoggedInAt"]).is_some() {
-                let login = api::timestamp_ms(&profile["browserLoggedInAt"]).unwrap_or(0);
-                if !["assigned", "connected"].contains(&status)
-                    || login == 0
-                    || now <= login
-                    || Utc
-                        .timestamp_millis_opt(login as i64)
-                        .single()
-                        .is_none_or(|login| {
-                            login.with_timezone(&chrono_tz::Europe::Kyiv).date_naive()
-                                == time.with_timezone(&chrono_tz::Europe::Kyiv).date_naive()
-                        })
-                {
+            if !matches!(status, "assigned" | "connected") {
+                continue;
+            }
+            if let Some(login) = api::timestamp_ms(&profile["browserLoggedInAt"]) {
+                let zone = chrono_tz::Europe::Kyiv;
+                let Some(day) = i64::try_from(login)
+                    .ok()
+                    .and_then(|ms| zone.timestamp_millis_opt(ms).single())
+                    .and_then(|login| login.date_naive().succ_opt())
+                    .and_then(|date| date.and_hms_opt(0, 0, 0))
+                    .and_then(|stamp| zone.from_local_datetime(&stamp).earliest())
+                else {
                     continue;
-                }
+                };
+                available = now.max(day.timestamp_millis() as u64);
+            } else if status == "assigned" {
+                continue;
             }
         }
         let id = crate::instagram::string(&profile["id"]);
@@ -407,7 +415,7 @@ pub fn due_at(snapshot: &Value, now: u64) -> u64 {
         if state["issue"].as_str().is_some_and(|s| !s.is_empty()) {
             continue;
         }
-        let mut at = now
+        let mut at = available
             .max(api::timestamp_ms(&state["nextRunAt"]).unwrap_or(0))
             .max(api::timestamp_ms(&warmup["nextRunAt"]).unwrap_or(0));
         if warmup["date"].as_str() == Some(today.to_string().as_str())
@@ -417,7 +425,7 @@ pub fn due_at(snapshot: &Value, now: u64) -> u64 {
         {
             at = at.max(midnight);
         }
-        earliest = earliest.min(at);
+        earliest = Some(earliest.map_or(at, |prev| prev.min(at)));
     }
     earliest
 }
@@ -437,7 +445,7 @@ mod readiness_tests {
                 "progress": [{"profileId": "p", "nextRunAt": now as f64 + progress}],
                 "warmups": [{"profileId": "p", "nextRunAt": now as f64 + warmup}]
             });
-            assert_eq!(due_at(&snapshot, now), now + 30_001);
+            assert_eq!(due_at(&snapshot, now), Some(now + 30_001));
         }
     }
     #[test]
@@ -448,17 +456,17 @@ mod readiness_tests {
                 &json!({"automation": {"isActive": true}, "profiles": [{"id": "p", "igLoggedIn": true}], "progress": [{"profileId": "p", "nextRunAt": now + 30_000}]}),
                 now
             ),
-            now + 30_000
+            Some(now + 30_000)
         );
         for profile in [
             json!({"igLoggedIn": false}),
             json!({"igLoggedIn": true, "paused": true}),
             json!({"igLoggedIn": true, "inUse": true}),
-            json!({"igLoggedIn": true, "igAccountStatus": "assigned", "browserLoggedInAt": now - 1000}),
+            json!({"igLoggedIn": true, "igAccountStatus": "assigned"}),
         ] {
             assert_eq!(
                 due_at(&json!({"automation": {}, "profiles": [profile]}), now),
-                now + 15 * 60_000
+                None
             );
         }
     }
@@ -483,7 +491,7 @@ mod readiness_tests {
             }
             assert_eq!(
                 due_at(&snapshot, now),
-                now + row["delay"].as_u64().unwrap(),
+                row["delay"].as_u64().map(|delay| now + delay),
                 "{}",
                 row["name"]
             );

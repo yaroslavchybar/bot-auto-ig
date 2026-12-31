@@ -17,7 +17,7 @@ export async function syncWorkerProfile(ctx: MutationCtx, profile: Doc<'profiles
     inUse: profile.inUse,
     status: profile.status,
     pendingRenameFrom: profile.pendingRenameFrom,
-    scraperReady: !profile.paused && !!profile.instagramSessionId,
+    scraperReady: !profile.paused && !!(profile.hasInstagramSession ?? profile.instagramSessionId),
     scraperCooldownUntil: profile.scraperCooldownUntil,
   }
   if (!scraper) await ctx.db.insert('scraperProfiles', fields)
@@ -33,6 +33,7 @@ const workerFields = new Set([
   'inUse',
   'status',
   'pendingRenameFrom',
+  'hasInstagramSession',
   'instagramSessionId',
   'igLoggedIn',
   'proxy',

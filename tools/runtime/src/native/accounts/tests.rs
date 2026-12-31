@@ -1,9 +1,9 @@
 use super::*;
 
 #[tokio::test]
-async fn periodic_content_recovery_retries_failed_deletions_without_blocking_account_setup() {
+async fn periodic_content_recovery_retries_deletions_without_scanning_accounts() {
     use crate::test_support::Fixture;
-    use axum::{response::IntoResponse, Json};
+    use axum::response::IntoResponse;
     let operations = Arc::new(Mutex::new(Vec::<String>::new()));
     let swept = Arc::new(tokio::sync::Notify::new());
     let retried = Arc::new(tokio::sync::Notify::new());
@@ -20,6 +20,7 @@ async fn periodic_content_recovery_retries_failed_deletions_without_blocking_acc
                 "/api/models" => {
                     let mut operations = observed.lock().await;
                     operations.push("recovery".into());
+                    finished.notify_one();
                     if operations
                         .iter()
                         .filter(|operation| *operation == "recovery")
@@ -29,17 +30,6 @@ async fn periodic_content_recovery_retries_failed_deletions_without_blocking_acc
                         recovered.notify_one();
                     }
                     axum::http::StatusCode::BAD_REQUEST.into_response()
-                }
-                "/api/ig-accounts-store" => {
-                    let body = crate::test_support::body(request).await;
-                    assert_eq!(body["operation"], "connectedNames");
-                    observed.lock().await.push("sync_names".into());
-                    Json(json!({"page":[],"isDone":true})).into_response()
-                }
-                "/api/automations" => {
-                    observed.lock().await.push("sweep_setup".into());
-                    finished.notify_one();
-                    Json(json!([])).into_response()
                 }
                 _ => panic!("Unexpected periodic setup route"),
             }
@@ -82,7 +72,7 @@ async fn periodic_content_recovery_retries_failed_deletions_without_blocking_acc
         Subscriptions::new(api),
     );
     Arc::get_mut(&mut accounts).unwrap().credential_key = Some(vec![0xaa; 32]);
-    let periodic = accounts.periodic_setup();
+    let periodic = accounts.periodic_recovery();
     tokio::pin!(periodic);
     tokio::time::timeout(Duration::from_secs(5), async {
         tokio::select! {
@@ -92,10 +82,7 @@ async fn periodic_content_recovery_retries_failed_deletions_without_blocking_acc
     })
     .await
     .unwrap();
-    assert_eq!(
-        *operations.lock().await,
-        ["recovery", "sync_names", "sweep_setup"]
-    );
+    assert_eq!(*operations.lock().await, ["recovery"]);
     assert!(
         orphan.exists(),
         "Failed model lookup must not remove the orphan directory"
@@ -107,6 +94,11 @@ async fn periodic_content_recovery_retries_failed_deletions_without_blocking_acc
     assert_eq!(manifest[0]["pendingDeletion"], true);
 
     tokio::fs::remove_file(&pending).await.unwrap();
+    // Finish the first HTTP exchange before jumping past its request timeout.
+    tokio::select! {
+        result = &mut periodic => panic!("Recovery stopped: {result:?}"),
+        _ = tokio::time::sleep(Duration::from_millis(100)) => {}
+    }
     // Advance to the next scheduled tick without waiting fifteen real minutes.
     tokio::time::pause();
     tokio::time::advance(Duration::from_secs(900)).await;
@@ -467,6 +459,7 @@ async fn browser_setup_prepares_without_mobile_and_keeps_uncertain_results_pendi
                     let value=match profiles::text(&body,"operation") {
                         "byProfile"|"byId"=>account.lock().await.clone(),
                         "modelSetupList"=>json!([state.lock().await.clone()]),
+                        "modelSetupByProfile"=>state.lock().await.clone(),
                         "modelSetupPatch"=>{
                             if outcome=="save failure"&&body["patch"]["usernameDone"]==true{return axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response();}
                             let mut current=state.lock().await;
@@ -869,33 +862,58 @@ async fn login_claims_wait_for_cleanup_and_distinct_rejections_invalidate_creden
     }
 }
 #[tokio::test]
-async fn enrollment_skips_an_unreadable_account_without_blocking_the_next_profile() {
+async fn setup_retries_failed_rows_without_blocking_the_next_profile() {
     use crate::test_support::Fixture;
     use axum::{response::IntoResponse, Json};
     let enrolled = Arc::new(Mutex::new(Vec::new()));
     let login_at = api::now_ms() as f64 - 5.0 * 86_400_000.0 + 0.25;
     let saved = enrolled.clone();
-    let fixture=Fixture::start(move |request| {
-        let saved=saved.clone(); async move {
+    let fixture = Fixture::start(move |request| {
+        let saved = saved.clone();
+        async move {
             match request.uri().path() {
-                "/api/automations"=>Json(json!([{"_id":"automation","isActive":true,"routine":{},"modelIds":["model"]}])).into_response(),
-                "/api/profiles"=>Json(json!([{"id":"bad","modelId":"model","igLoggedIn":true},{"id":"good","modelId":"model","igLoggedIn":true}])).into_response(),
-                "/api/ig-accounts-store"=> {
-                    let body=crate::test_support::body(request).await;
-                    let value=match profiles::text(&body,"operation") {
-                        "modelSetupList"=>json!([]),
-                        "byProfile" if body["profileId"]=="bad"=>json!({"ciphertext":"v1.corrupt"}),
-                        "byProfile"=> {
-                            let mut row=serde_json::to_value(encrypt(&[0xaa;32],&parse_credentials("example:password:JBSWY3DPEHPK3PXP").unwrap()).unwrap()).unwrap(); row["_id"]=json!("a");row["status"]=json!("connected");row["browserLoggedInAt"]=json!(login_at);row
-                        },
-                        "modelSetupEnroll"=> {saved.lock().await.push(body);json!({"ok":true})},
-                        _=>panic!("Unexpected enrollment operation")
-                    };Json(value).into_response()
-                },
-                _=>panic!("Unexpected enrollment route")
+                "/api/profiles/by-id" => {
+                    Json(json!({"pendingRenameFrom":"previous"})).into_response()
+                }
+                "/api/ig-accounts-store" => {
+                    let body = crate::test_support::body(request).await;
+                    let value = match profiles::text(&body, "operation") {
+                        "setState" => {
+                            assert_eq!(body["status"], "connected");
+                            assert!(body["error"].is_string());
+                            json!({"ok":true})
+                        }
+                        "byProfile" if body["profileId"] == "bad" => {
+                            json!({"ciphertext":"v1.corrupt"})
+                        }
+                        "byProfile" => {
+                            let mut row = serde_json::to_value(
+                                encrypt(
+                                    &[0xaa; 32],
+                                    &parse_credentials("example:password:JBSWY3DPEHPK3PXP")
+                                        .unwrap(),
+                                )
+                                .unwrap(),
+                            )
+                            .unwrap();
+                            row["_id"] = json!("a");
+                            row["status"] = json!("connected");
+                            row["browserLoggedInAt"] = json!(login_at);
+                            row
+                        }
+                        "modelSetupEnroll" => {
+                            saved.lock().await.push(body);
+                            json!({"ok":true})
+                        }
+                        _ => panic!("Unexpected enrollment operation"),
+                    };
+                    Json(value).into_response()
+                }
+                _ => panic!("Unexpected enrollment route"),
             }
         }
-    }).await;
+    })
+    .await;
     let root = tempfile::tempdir().unwrap();
     let mut api = Api::from_env().unwrap();
     api.convex_url = fixture.url.clone();
@@ -913,7 +931,19 @@ async fn enrollment_skips_an_unreadable_account_without_blocking_the_next_profil
         Subscriptions::new(api),
     );
     Arc::get_mut(&mut accounts).unwrap().credential_key = Some(vec![0xaa; 32]);
-    accounts.sweep_setup().await.unwrap();
+    assert!(accounts
+        .apply_setup(&json!({"id":"bad","enroll":"model"}))
+        .await
+        .is_err());
+    let retry = json!({"id":"pending", "name":"previous", "retryName":true});
+    assert_eq!(
+        accounts.apply_setup(&retry).await.unwrap_err().message,
+        "Profile name sync needs retry"
+    );
+    accounts
+        .apply_setup(&json!({"id":"good","enroll":"model"}))
+        .await
+        .unwrap();
     let enrolled = enrolled.lock().await;
     assert_eq!(enrolled.len(), 1);
     assert_eq!(enrolled[0]["profileId"], "good");
