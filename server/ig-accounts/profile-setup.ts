@@ -9,7 +9,6 @@ import type { ActionLogger, StopCheck } from '../automation/actions/shared.js'
 import { runtimeHeaders, runtimeUrl } from '../shared/runtime.js'
 import { shutdownSignal } from '../browser/lifecycle.js'
 
-/** The native lease holds the account lock until the browser stops and its result is saved. */
 function setupStep(
   profileId: string,
   automationId: string,
@@ -54,7 +53,6 @@ function setupStep(
       acknowledgementTimer ??= setTimeout(() => finish(), 10_000)
     }
     const abort = () => {
-      // Stop browser work, then preserve its result until Rust acknowledges the save.
       cancelled = true
       if (requestSent && !running && socket.readyState === WebSocket.OPEN) {
         if (!cancellationSent) {
@@ -131,7 +129,6 @@ function setupStep(
   })
 }
 
-/** Complete due identity edits and the profile picture before posting, in the same browser. */
 export async function setupModelInSession(
   profileId: string,
   automationId: string,

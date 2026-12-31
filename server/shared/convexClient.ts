@@ -1,13 +1,9 @@
 import type { ProfileRecord } from './contracts.js'
-/**
- * Convex client for TypeScript using HTTP API.
- */
 import '../env.js'
 import { randomUUID } from 'node:crypto'
 import { currentRequestId } from './logger.js'
 
 const convexCloudUrl = process.env.CONVEX_URL?.trim() || process.env.VITE_CONVEX_URL?.trim()
-// Use INTERNAL_API_KEY to call Convex HTTP endpoints (same key as CONVEX_API_KEY in Convex Dashboard)
 const convexApiKey = process.env.INTERNAL_API_KEY?.trim() || ''
 
 if (!convexCloudUrl) {
@@ -18,8 +14,6 @@ if (!convexApiKey) {
   throw new Error('Convex HTTP auth missing. Set INTERNAL_API_KEY in environment.')
 }
 
-// HTTP Actions are served at .convex.site, not .convex.cloud
-// Convert the URL if needed
 const convexUrl = convexCloudUrl.replace('.convex.cloud', '.convex.site')
 
 export type DbProfileRow = ProfileRecord
@@ -34,14 +28,8 @@ export type ProfileInput = {
   cookiesJson?: string
 }
 
-// ---------------------------------------------------------------------------
-// Retry configuration
-// ---------------------------------------------------------------------------
-
 export interface ConvexRetryConfig {
-  /** Maximum number of retry attempts (default: 3) */
   maxRetries: number
-  /** Base delay in milliseconds for exponential backoff (default: 1000) */
   baseDelay: number
 }
 
@@ -52,18 +40,10 @@ const DEFAULT_RETRY_CONFIG: ConvexRetryConfig = {
 
 let retryConfig: ConvexRetryConfig = { ...DEFAULT_RETRY_CONFIG }
 
-/**
- * Override default retry configuration.
- * Useful for testing or environment-specific tuning.
- */
 export function setRetryConfig(config: Partial<ConvexRetryConfig>): void {
   retryConfig = { ...DEFAULT_RETRY_CONFIG, ...config }
 }
 
-/**
- * Known network error codes from Node.js / libuv that indicate a
- * transient connectivity issue worth retrying.
- */
 const RETRYABLE_ERROR_CODES = new Set([
   'ECONNREFUSED',
   'ECONNRESET',
@@ -76,31 +56,16 @@ const RETRYABLE_ERROR_CODES = new Set([
   'UND_ERR_CONNECT_TIMEOUT',
 ])
 
-/**
- * Determine whether a failed request should be retried.
- *
- * Retryable conditions:
- *   - HTTP 429 (Too Many Requests)
- *   - HTTP 5xx (server errors)
- *   - Network / fetch errors (TypeError from fetch, known error codes)
- *
- * Non-retryable:
- *   - HTTP 4xx (client errors) except 429
- *   - JSON parse failures on successful responses
- *   - Any other unknown errors (safe default)
- */
 function isRetryable(error: unknown): boolean {
   if (error instanceof ConvexHttpError) {
     const status = error.statusCode
     return status === 429 || status >= 500
   }
 
-  // TypeError is thrown by fetch() on network failures
   if (error instanceof TypeError) {
     return true
   }
 
-  // Node.js errors with a known network error code
   if (error && typeof error === 'object' && 'code' in error) {
     const code = (error as { code?: string }).code
     if (typeof code === 'string' && RETRYABLE_ERROR_CODES.has(code)) {
@@ -108,23 +73,15 @@ function isRetryable(error: unknown): boolean {
     }
   }
 
-  // Unknown errors — do NOT retry (safe default)
   return false
 }
 
-/**
- * Compute the delay before the next retry attempt.
- * Formula: baseDelay × 2^attempt + random jitter (0–baseDelay)
- */
 function computeBackoff(attempt: number, baseDelay: number): number {
   const exponential = baseDelay * Math.pow(2, attempt)
   const jitter = Math.random() * baseDelay
   return exponential + jitter
 }
 
-/**
- * Typed error carrying the HTTP status from Convex.
- */
 export class ConvexHttpError extends Error {
   public readonly statusCode: number
   constructor(statusCode: number, body: string) {
@@ -135,7 +92,6 @@ export class ConvexHttpError extends Error {
   }
 }
 
-// HTTP client for Convex with exponential backoff retry
 async function convexFetch<T>(
   endpoint: string,
   options: { method?: string; body?: any; maxRetries?: number } = {},
@@ -165,7 +121,6 @@ async function convexFetch<T>(
         const text = await resp.text()
         throw new ConvexHttpError(resp.status, text)
       }
-      // Body consumption can fail after headers arrive. SyntaxError is not retryable.
       return await resp.json() as T
     } catch (err) {
       lastError = err
@@ -182,7 +137,6 @@ async function convexFetch<T>(
 
   }
 
-  // Unreachable in practice, but satisfies the compiler
   throw lastError
 }
 
@@ -228,8 +182,6 @@ export async function profilesUpdateByName(
   })
 }
 
-// ==================== AUTOMATIONS ====================
-
 export type DbAutomationRow = {
   modelIds?: string[]
   routine?: { activity: Record<string, number | boolean | string>; headless: boolean; interests?: { label: string; description: string }[];
@@ -262,8 +214,6 @@ export async function automationsReconcileInterrupted(): Promise<{ reconciled: n
   }
 }
 
-// ==================== WARM-UP ====================
-
 export type DbWarmupState = {
   id: string
   profileId: string
@@ -277,7 +227,6 @@ export type DbWarmupState = {
   lastAutomationId?: string
 }
 
-/** Warm-up state for one profile, or null before its first warm-up run. */
 export async function warmupGetByProfile(profileId: string): Promise<DbWarmupState | null> {
   const cleaned = String(profileId || '').trim()
   if (!cleaned) throw new Error('profileId is required')
@@ -312,7 +261,6 @@ export async function warmupBeginRun(input: {
   return convexFetch('/api/warmup/begin', { method: 'POST', body: input })
 }
 
-/** Reduced profile payload returned by runtimeListPageInternal (see toRuntimeProfile). */
 export type RuntimeProfile = {
   paused?: boolean
   id: string
@@ -424,7 +372,6 @@ export const routineReserve = (automationId: string, profileId: string) =>
     '/api/routines/reserve',
     { method: 'POST', body: { automationId, profileId }, maxRetries: 0,
   })
-// Never retry authorization to send: a lost response must not cause a duplicate delivery.
 export const routineBeginSend = (
   automationId: string,
   profileId: string,

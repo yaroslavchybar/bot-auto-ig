@@ -58,7 +58,6 @@ export const getInternal = internalQuery({
 	handler: getAutomation,
 });
 
-/** Small authenticated scheduler payload for routine automations. */
 export const listRoutinesForScheduler = query({
 	args: { bridgeToken: v.string() },
 	handler: async (ctx, args) => {
@@ -76,7 +75,6 @@ export const listRoutinesForScheduler = query({
 	},
 });
 
-/** Max profiles per worker snapshot page. One browser at a time, so bound reads. */
 const MAX_RUNTIME_PROFILES = 200;
 const MAX_RUNTIME_LISTS = 20;
 
@@ -95,9 +93,7 @@ function toRuntimeProfile(profile: Doc<'profiles'>) {
 	};
 }
 
-/** Fetch profiles plus rest timers in small sequential batches to avoid I/O bursts. */
 async function fetchRuntimeDetails(ctx: QueryCtx, profiles: Doc<'profiles'>[]) {
-	// Subscribe to timing changes; client timers handle expiry without database polling.
 	const warmups: any[] = [];
 	const progresses: any[] = [];
     const accounts: any[] = [];
@@ -149,11 +145,6 @@ async function fetchRuntimeDetails(ctx: QueryCtx, profiles: Doc<'profiles'>[]) {
 	};
 }
 
-/**
- * First-window snapshot for the reactive subscription. Reads only the head
- * page of each list (bounded), so it never scans full assignments. When
- * truncated the worker sweeps remaining windows through runtimeListPage.
- */
 export const runtimeSnapshot = query({
 	args: {
 		bridgeToken: v.string(),
@@ -191,12 +182,6 @@ export const runtimeSnapshot = query({
 	},
 });
 
-/**
- * Keyset page over a single list's assignment index. Each call performs one
- * bounded index read plus bounded profile/timing reads, so a full sweep
- * costs O(N) reads instead of rescanning every assignment per page.
- * Server-only (HTTP route already authed); the worker seeks with nextCursor.
- */
 export const runtimeListPageInternal = internalQuery({
 	args: {
 		id: v.id("automations"),

@@ -58,7 +58,6 @@ export function AnalyticsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const request = useRef(0)
-  // Fetch on entry, period changes, and refresh without subscribing to frequent activity writes.
   const load = useCallback(() => {
     const id = ++request.current
     return convex

@@ -4,7 +4,6 @@ import { isTransientDomIssue } from '../server/shared/domErrors';
 export const ROUTINE_RETRY_MS = 15 * 60_000;
 
 function failureReason(issue: string | undefined): string {
-  // Playwright appends destination URLs and call logs; they are not failure reasons.
   return issue?.split(/\r?\n/, 1)[0].replace(/https?:\/\/\S+/gi, '') ?? '';
 }
 
@@ -12,7 +11,6 @@ export function isRoutineLoginIssue(issue: string | undefined): boolean {
   return /\b(?:login|challenge|checkpoint)\b/i.test(failureReason(issue));
 }
 
-/** Retry known transport/browser failures; account and delivery issues need review. */
 export function isRetryableRoutineIssue(issue: string | undefined): boolean {
   const reason = failureReason(issue);
   if (!reason || isRoutineLoginIssue(reason) || /needs review|could not be confirmed/i.test(reason)) return false;
@@ -25,7 +23,6 @@ export function isRetryableRoutineIssue(issue: string | undefined): boolean {
   return /timeout|timed out|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|fetch failed|failed to fetch|network error|connection reset/i.test(reason);
 }
 
-/** Saved transient issues use a deadline too, so existing profiles recover on deployment. */
 export function routineRetryState(state: Pick<Doc<'accountProgress'>, 'issue' | 'nextRunAt' | 'updatedAt'> | null | undefined) {
   const retryable = isRetryableRoutineIssue(state?.issue);
   return {

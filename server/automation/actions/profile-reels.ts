@@ -10,7 +10,6 @@ import { isTemporaryUiError } from './ui-errors.js'
 export type ProfileReel = { href: string; views: number }
 export type ProfileReelEngagement = (article: Locator, session: BrowseSession) => Promise<void>
 
-/** Read only on-screen view badges; hover Like/comment counts are unrelated. */
 export function visibleProfileReels(links: Element[]): ProfileReel[] {
   const results: ProfileReel[] = []
   for (const link of links) {
@@ -30,7 +29,6 @@ export function visibleProfileReels(links: Element[]): ProfileReel[] {
   return results
 }
 
-/** Sample the scrolled grid, then watch its 1–3 most-viewed Reels in dialogs. */
 export async function watchProfileReels(page: Page, session: BrowseSession, parent: BrowseSession,
   log: ActionLogger, engage?: ProfileReelEngagement): Promise<{ scrolls: number; watched: number }> {
   const tiles = page.locator('main a[href*="/reel/"]')
@@ -83,7 +81,6 @@ export async function watchProfileReels(page: Page, session: BrowseSession, pare
         await engage?.(article, session)
       }
     } finally {
-      // This viewer's X is outside role=dialog. Close it before any history input.
       if (!parent.stopped() && await dialog.isVisible()) {
         const close = page.locator('svg[aria-label="Close"]').filter({ visible: true }).last()
         await clickLiveAction(page, close, parent)

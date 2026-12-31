@@ -175,7 +175,6 @@ export const getById = query({
   },
 })
 
-// Model membership UI needs no proxy, cookie, or browser runtime fields.
 export const modelOptions = query({
   args: {},
   handler: async (ctx) =>

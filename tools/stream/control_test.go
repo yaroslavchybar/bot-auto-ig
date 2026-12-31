@@ -42,7 +42,6 @@ func TestInputBoundsAndRelease(t *testing.T) {
 	}
 }
 
-// Only exercise the disposable X server explicitly provided by CI.
 func TestDesktopInput(t *testing.T) {
 	display := os.Getenv("IG_STREAM_TEST_DISPLAY")
 	if display == "" {

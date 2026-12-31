@@ -16,7 +16,6 @@ const MODIFIERS: Record<string, number> = {
   MetaLeft: 0xffeb, MetaRight: 0xffec,
 }
 
-// Capture paste before noVNC forwards the shortcut with stale clipboard data.
 export function attachClipboardBridge({
   screen, rfb, canInteract, writeRemoteText, clipboard, onError,
 }: ClipboardBridgeOptions) {
@@ -45,7 +44,6 @@ export function attachClipboardBridge({
   }
 
   function modifierKeysym(code: string): number {
-    // Match noVNC's macOS modifier mapping.
     if (isMac) {
       if (code === 'MetaLeft') return 0xffe9
       if (code === 'MetaRight') return 0xffeb
@@ -80,7 +78,6 @@ export function attachClipboardBridge({
       if (!text || !current()) return
       await writeRemoteText(text, controller.signal)
       if (!current()) return
-      // Temporarily normalize modifiers, then restore keys still physically held.
       for (const code of held) rfb.sendKey(modifierKeysym(code), code, false)
       rfb.sendKey(0xffe3, 'ControlLeft', true)
       if (plainText) rfb.sendKey(0xffe1, 'ShiftLeft', true)

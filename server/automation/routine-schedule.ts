@@ -32,7 +32,6 @@ const pauseBeforeBrowsing = async (deadline: number, reason: string, controls: B
   return reason !== 'stalled' || controls.now() < deadline;
 };
 
-/** All browsing-only paths share retries, surface limits, and one reservation deadline. */
 export async function browseUntilEnd(
   session: Pick<Parameters<SessionActivity>[0], 'deadline' | 'browse'>, controls: BrowseControls, stalls = 0,
 ): ReturnType<SessionActivity> {
@@ -45,7 +44,6 @@ export async function browseUntilEnd(
   return controls.stopped() ? 'stopped' : 'finished';
 }
 
-/** Allocate follow/DM work across active time, mixing feed visits with small batches. */
 export async function scheduleRoutine(
   session: Parameters<SessionActivity>[0], controls: Controls,
 ): ReturnType<SessionActivity> {
@@ -53,7 +51,6 @@ export async function scheduleRoutine(
   const initial = await controls.target();
   const sessionMs = Math.max(0, session.deadline - now());
   const firstBatchSize = Math.floor(random(3, 6));
-  // Spread larger targets across sessions without shrinking the first batch to one account.
   const quota = Math.min(initial.remaining, Math.max(firstBatchSize, Math.ceil(initial.remaining * sessionMs /
     Math.max(sessionMs, session.remainingMinutes * 60_000))));
   let sent = 0;
@@ -69,7 +66,6 @@ export async function scheduleRoutine(
     const remainingMs = session.deadline - now();
     const browsingOnly = !available || sent >= quota || remainingMs < 20_000;
     if (browsingOnly) return browseUntilEnd(session, controls, stalls);
-    // Keep the initial browse flexible, then browse for 3–5 minutes between batches.
     const spareMs = remainingMs - (quota - sent) * 90_000;
     const browsingMs = sent > 0 ? Math.min(remainingMs, random(180_000, 300_000))
       : Math.min(remainingMs - 20_000,
@@ -83,7 +79,6 @@ export async function scheduleRoutine(
     }
     retryBrowsing = false;
     stalls = 0;
-    // Finish the browsing transition before opening the first recipient profile.
     nextSendAt = Math.max(nextSendAt, now() + random(10_000, 20_000));
     if (session.visitDuringPause && session.deadline - now() >= 20_000 && random(0, 1) < 0.2)
       await session.visitDuringPause(random(0, 1) < 0.5 ? 'profile' : 'dms', Math.min(nextSendAt, session.deadline));

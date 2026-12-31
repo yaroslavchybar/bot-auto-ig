@@ -1,9 +1,6 @@
 import type { Profile } from '../types'
 import type { Doc } from '../../../../../convex/_generated/dataModel'
 
-/** UI projection. Cookies are excluded from list views but must be kept
- * when loading a profile into the edit form - otherwise saving the form
- * with an untouched (empty) cookies field silently wipes stored cookies. */
 export function mapProfileRecord(
   record: Pick<
     Doc<'profiles'>,

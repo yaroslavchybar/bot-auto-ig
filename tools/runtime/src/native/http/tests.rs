@@ -114,7 +114,6 @@ async fn public_routes_keep_methods_and_static_aliases_without_a_native_fallback
             response.json::<Value>().await.unwrap()["error"]["code"],
             "NATIVE_UNAVAILABLE"
         );
-        // The original API provides slash aliases only for static paths.
         if !path.trim_start_matches("/api/").contains('/')
             || [
                 "/api/profiles/by-id",
@@ -194,7 +193,6 @@ async fn native_body_limits_distinguish_json_images_and_streamed_file_picker_upl
         ),
     ] {
         let request = client.post(format!("{}{path}", public.url));
-        // Early rejections must not race a large upload into a Windows TCP reset.
         let request = if expected != StatusCode::OK {
             request
                 .header("Content-Length", bytes.to_string())

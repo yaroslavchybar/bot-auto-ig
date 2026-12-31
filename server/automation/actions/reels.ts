@@ -20,7 +20,6 @@ import {
 
 const REEL_URL = /\/reels\/([A-Za-z0-9_-]+)\/?/
 
-/** Only click a muted icon inside the current Reel; never toggle sound off again. */
 export async function enableReelSound(page: Page, video: Locator, session: BrowseSession, log: ActionLogger): Promise<void> {
   try {
     if (!await video.evaluate(node => (node as HTMLVideoElement).muted || (node as HTMLVideoElement).volume === 0,
@@ -43,7 +42,6 @@ function reelId(url: string): string {
   return url.match(REEL_URL)?.[1] ?? ''
 }
 
-// Reuse a healthy viewer; reset a stuck one once within the same opening budget.
 export async function openReels(page: Page, log: ActionLogger, session = new BrowseSession()): Promise<boolean> {
   session.check()
   const opening = new BrowseSession(Math.min(session.end, Date.now() + 15_000), () => session.stopped())
@@ -51,7 +49,6 @@ export async function openReels(page: Page, log: ActionLogger, session = new Bro
   const onReels = () => /\/reels\//.test(page.url())
   let stage = 'sidebar'
   try {
-    // Reels-only sessions can reach here directly from an inbox notification prompt.
     await dismissPopups(page, opening)
     const alreadyOpen = onReels()
     if (!alreadyOpen) {
@@ -69,7 +66,6 @@ export async function openReels(page: Page, log: ActionLogger, session = new Bro
     if (settled !== 'settled' && onReels()) {
       opening.check()
       await assertInstagramReady(page, opening)
-      // Reloading an unavailable Reel permalink repeatedly cannot move past it.
       const freshFeed = settled === 'video_unavailable'
       stage = freshFeed ? 'fresh_feed' : 'reload'
       log({ event: 'automation.actions.reels.viewer_reload', reason: 'Visible reel did not settle',
@@ -95,8 +91,6 @@ export async function openReels(page: Page, log: ActionLogger, session = new Bro
   }
 }
 
-// Live ads use a Facebook ad-redirect CTA. Keep markers inside this video's
-// single-reel container because Instagram preloads neighboring ads in the DOM.
 export function reelAdMarker(video: Element): 'ad_redirect' | 'ad_label_and_cta' | null {
   const view = video.ownerDocument.defaultView!
   let post = video.parentElement
@@ -115,7 +109,7 @@ export function reelAdMarker(video: Element): 'ad_redirect' | 'ad_label_and_cta'
         const url = new URL(el.getAttribute('href') ?? '', video.ownerDocument.baseURI)
         if ((url.hostname === 'www.facebook.com' || url.hostname === 'facebook.com') &&
           url.pathname === '/ads/ig_redirect/') return 'ad_redirect'
-      } catch { /* An invalid link is not an ad marker. */ }
+      } catch {}
     }
     const text = (el.innerText || '').trim()
     if (!text || text.length > 24) continue
@@ -124,7 +118,6 @@ export function reelAdMarker(video: Element): 'ad_redirect' | 'ad_label_and_cta'
   }
   return tag && cta ? 'ad_label_and_cta' : null
 }
-// Video filling the screen right now (current + preloaded share the DOM).
 async function inViewVideo(page: Page, session: BrowseSession): Promise<Locator | null> {
   try {
     const vids = page.locator('video')
@@ -150,7 +143,6 @@ async function inViewVideo(page: Page, session: BrowseSession): Promise<Locator 
   }
 }
 
-/** Use the actual scrollport, including nested viewers and headed windows without a fixed viewport. */
 function reelViewBounds(video: Element) {
   const view = video.ownerDocument.defaultView!
   for (let parent = video.parentElement; parent; parent = parent.parentElement) {
@@ -161,7 +153,6 @@ function reelViewBounds(video: Element) {
   return { top: 0, bottom: view.innerHeight }
 }
 
-// Instagram can offset media within a reel. Wait for a visible, stable frame, not viewport centering.
 type ReelSettleResult = 'settled' | 'video_unavailable' | 'scrollport_unavailable' | 'video_clipped' | 'video_moving'
 async function waitForSettle(page: Page, session: BrowseSession, log: ActionLogger): Promise<ReelSettleResult> {
   const sleep = session.wait
@@ -193,7 +184,6 @@ async function waitForSettle(page: Page, session: BrowseSession, log: ActionLogg
   return reason
 }
 
-// Headed sessions use one native wheel notch. Other viewers retain the named Next control.
 export async function advanceReel(page: Page, session: BrowseSession, log: ActionLogger = () => {},
   wheel: NativeWheel | undefined = nativeWheelFor(page)): Promise<boolean> {
   session.check()
@@ -241,7 +231,6 @@ export async function advanceReel(page: Page, session: BrowseSession, log: Actio
 const outreachDependencies = { video: inViewVideo, advance: advanceReel, check: assertInstagramReady,
   matches: createTopicMatcher(decideTopic, captureTopicScreenshot, 0.8), now: Date.now }
 
-/** Linger on non-ad Reels: require an 80% match only when interests are configured. */
 export async function waitForReelOutreach(page: Page, until: number, config: Record<string, unknown>,
   parent: BrowseSession, log: ActionLogger, deps = outreachDependencies): Promise<boolean> {
   const end = Math.min(until, parent.end), topics = warmupTopics(config.warmup_topics)
@@ -269,7 +258,6 @@ export async function waitForReelOutreach(page: Page, until: number, config: Rec
     }
     parent.check()
     if (!/\/reels\//.test(page.url())) return false
-    // A late decision may never hold or advance a different Reel.
     if (before !== reelId(page.url())) continue
     if (linger && !ad) {
       while (deps.now() < end && before === reelId(page.url())) {
@@ -289,13 +277,11 @@ export async function waitForReelOutreach(page: Page, until: number, config: Rec
       if (linger && !ad) continue
     }
     log({ event: 'automation.actions.reels.outreach_skip', reason: ad ? 'ad' : 'below_80_percent_or_unknown' })
-    // Use the parent deadline so even an ad discovered at the pause boundary can be skipped.
     if (!await deps.advance(page, parent, log)) return false
   }
   return true
 }
 
-// Viewing ends with the session or an unavailable/stalled viewer; counts are metrics only.
 export async function watchReels(
   page: Page,
   session: BrowseSession,
@@ -313,7 +299,6 @@ export async function watchReels(
   const topics = warmupTopics(config.warmup_topics)
   const advance = async () => {
     const moved = await advanceReel(page, session, log)
-    // Skipping an ad or off-topic reel is still real browsing progress.
     if (moved && budget) budget.browsed++
     return moved
   }
@@ -322,7 +307,6 @@ export async function watchReels(
     const id = reelId(page.url())
     if (id) {
       if (seen.has(id)) {
-        // Same reel stuck (advance failed): try Next once, then bail.
         if (!await advance()) break
         continue
       }
@@ -333,7 +317,6 @@ export async function watchReels(
     let context: ReturnType<typeof reelPostContext>
     try {
       const adMarker = await video.evaluate(reelAdMarker, undefined, { timeout: session.timeout(1000) })
-      // Sponsored reel: advance before classification or engagement.
       if (adMarker) {
         log({ event: 'automation.actions.reels.skipped_reel_ad', message: 'Skipped reel ad', adMarker })
         if (session.stopped()) break
@@ -353,7 +336,6 @@ export async function watchReels(
       if (!await advance()) break
       continue
     }
-    // Include caption siblings while stopping before containers with neighboring reels.
     const post = video.locator('xpath=ancestor::*[ancestor::main][count(.//video)=1][last()]')
     if (topics.length) await session.wait(random(500, 1200))
     const related = topics.length > 0 && await matchesTopic(context, topics, session, log, post)
@@ -363,16 +345,13 @@ export async function watchReels(
       continue
     }
     if (related) await enableReelSound(page, video, session, log)
-    // Clip length drives the watch time, same as feed videos.
     let clip = 0
     try {
       const d = await video
         ?.evaluate((v) => (v as HTMLVideoElement).duration)
         .catch(() => NaN)
       if (Number.isFinite(d) && (d as number) > 0) clip = d as number
-    } catch {
-      // Unknown length: fall back to plain view timing.
-    }
+    } catch {}
     const dwell =
       (clip > 0
         ? Math.min(Math.max(viewMin, clip * random(0.5, 1)), 35)

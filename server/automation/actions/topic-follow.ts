@@ -17,7 +17,6 @@ import { searchExplore } from './explore.js'
 const dependencies = { beginFollow: warmupBeginFollow, confirmFollow: warmupConfirmFollow, ownUsername,
   follow: performProfileFollow, pauseFollows: warmupPauseFollows, topic: topicContentMatches, search: searchExplore }
 
-/** Topic follows use verified interest evidence and the shared daily follow allowance. */
 export async function followTopicAccounts(page: Page, interests: string | readonly string[], budget: WarmupActivityBudget,
   session: BrowseSession, request: Omit<WarmupFollowRequest, 'username'>, log: ActionLogger, deps: Omit<typeof dependencies, 'topic'> & { topic?: TopicMatcher } = dependencies,
   interlude?: () => Promise<boolean>, searchTerms: readonly string[] = []): Promise<void> {

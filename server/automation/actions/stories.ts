@@ -13,7 +13,6 @@ import { withUiDiagnosticContext } from './ui-diagnostics.js'
 
 export const UNSEEN_STORY_SELECTOR = 'main [role="button"][aria-label^="Story by "][aria-label$=", not seen"]:not([aria-disabled="true"])'
 
-/** Capture the initial tray before startup checks or Explore navigate away. */
 export async function hasUnseenStories(page: Page, session: BrowseSession): Promise<boolean> {
   session.check()
   try {
@@ -35,7 +34,6 @@ const storyPath = (page: Page) => {
   return owner ? { path, owner: owner.toLowerCase() } : null
 }
 
-/** Instagram's active segment slides its fill from -100% to 0%; neighboring previews have no progress row. */
 export function storyProgress(nodes: Element[]): { index: number; total: number; progress: number } | null {
   for (const node of nodes) {
     const track = node.parentElement, row = track?.parentElement, view = node.ownerDocument.defaultView!
@@ -72,7 +70,6 @@ async function closeStoryViewer(page: Page, click: typeof clickLiveAction, shoul
     await click(page, close, cleanup)
     await page.waitForURL(url => !url.pathname.startsWith('/stories/'), { timeout: cleanup.timeout(3000) })
   } catch (error) {
-    // Cleanup must never hide the primary failure or continue input after a stop.
     if (!shouldStop()) log({ event: 'automation.actions.stories.cleanup_failed', error })
   }
 }
@@ -125,7 +122,6 @@ export async function watchStories(
       const current = storyPath(page)
       if (!current || !owners.has(current.owner)) break
       let progress = await deps.progress(page)
-      // Media and its progress row may still be loading after the viewer opens.
       for (let tries = 0; !progress && tries < 25 && storyPath(page)?.owner === current.owner; tries++) {
         await deps.wait(session, 200)
         progress = await deps.progress(page)
@@ -139,7 +135,6 @@ export async function watchStories(
         while (!complete) {
           viewing.check()
           const next = storyPath(page), state = await deps.progress(page)
-          // Autoplay is also completion evidence, including same-owner stories whose URL stays unchanged.
           if (!next || next.owner !== current.owner || state && (state.index !== progress.index || state.total !== progress.total)) {
             complete = true
             break
@@ -156,7 +151,6 @@ export async function watchStories(
                 if (!isTemporaryUiError(error)) throw error
                 log({ event: 'automation.actions.stories.profile_skipped', error })
               }
-              // Time spent on the profile is not stalled Story playback.
               viewing = new BrowseSession(Math.min(session.end, Date.now() + 90_000), () => session.stopped())
               continue
             }
@@ -174,7 +168,6 @@ export async function watchStories(
       if (complete) watched++
       seen.add(key)
       if (Date.now() >= watchUntil) break
-      // Give autoplay a chance before using Next, so a completed segment cannot skip the following one.
       let state = await deps.progress(page)
       for (let tries = 0; complete && tries < 5 && storyPath(page)?.owner === current.owner && state?.index === progress.index; tries++) {
         await deps.wait(session, 100)
@@ -185,7 +178,6 @@ export async function watchStories(
       const next = control(page, 'Next')
       if (!await next.isVisible()) break
       await deps.click(page, next, session)
-      // Wait for the button navigation to settle before examining the next story.
       for (let tries = 0; tries < 30 && storyPath(page)?.owner === current.owner; tries++) {
         const state = await deps.progress(page)
         if (state && state.index !== progress.index) break
@@ -193,7 +185,6 @@ export async function watchStories(
       }
     }
   } catch (error) {
-    // Optional stories own their deadline; chunk expiry must not finish warm-up.
     if (!(error instanceof SessionEnded) && !session.stopped()) {
       if (!isTemporaryUiError(error)) throw error
       await assertInstagramReady(page, session)

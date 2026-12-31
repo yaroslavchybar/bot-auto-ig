@@ -19,7 +19,6 @@ function json(response: ServerResponse, status: number, value: unknown) {
   response.end(JSON.stringify(value))
 }
 
-/** Loopback-only JSON callbacks. Axum owns public routing and policy. */
 export function createWorkerServer(commands: Commands) {
   return createServer((request, response) => {
     if (!isWorkerAuthorized(request)) return json(response, 401, { error: 'Unauthorized' })

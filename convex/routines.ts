@@ -57,7 +57,6 @@ export async function assertAssignments(
 export async function ensureProgress(ctx: MutationCtx, profileId: Id<"profiles">) {
   const existing = await progress(ctx, profileId);
   if (existing) return existing;
-  // Late worker results must not recreate state after profile cleanup.
   if (!await ctx.db.get(profileId)) throw new Error('Profile not found');
   const id = await ctx.db.insert("accountProgress", {
     profileId,
@@ -91,7 +90,6 @@ export async function eligibility(
   const account = p.igAccountId ? await ctx.db.get(p.igAccountId) : null;
   const igAccount = account ? { ...account, status: connectionStatus(account, p) } : null;
   const warmup = await ctx.db.query('warmupStates').withIndex('by_profile', (q) => q.eq('profileId', profileId)).unique();
-  // A newly assigned credential still needs its first verified browser login.
   if (p.igAccountId && (igAccount?.status !== 'connected' ||
     (account?.status === 'assigned' && !account.browserLoggedInAt)))
     return null;
@@ -119,7 +117,6 @@ export async function eligibility(
 
 type OutreachContext = NonNullable<Awaited<ReturnType<typeof eligibility>>>;
 
-/** Shared gates; notifications/DMs intentionally ignore the daily follow block. */
 export function canOutreach(e: OutreachContext | null): e is OutreachContext {
   return !!e && e.maintenance && e.policy.outreachEnabled && !!e.profile.outreachReady && !!e.outreach;
 }
@@ -148,10 +145,6 @@ export const setAccount = mutation({
   },
 });
 
-/**
- * Time-independent access state for a live worker subscription.
- * Time-based budget checks remain in `ready`, immediately before actions.
- */
 export const access = query({
   args: {
     bridgeToken: v.string(),
@@ -194,7 +187,6 @@ async function accountSummary(ctx: QueryCtx, p: Doc<'profiles'>, a: Doc<'automat
   };
 }
 
-/** Profile manager details exclude cookies and encrypted account credentials. */
 export const profileDetails = query({
   args: { profileId: v.id('profiles') },
   handler: async (ctx, { profileId }) => {
@@ -235,7 +227,6 @@ export const accounts = query({
   },
 });
 
-/** Remaining target includes in-flight claims so concurrent workers cannot oversend. */
 export const target = internalQuery({
   args: { automationId: v.id('automations'), profileId: v.id('profiles') },
   handler: async (ctx, args) => {
@@ -296,7 +287,6 @@ export const recordSession = internalMutation({
       (warmup.minutesUsedToday ?? 0) >= warmup.todayMinutes;
     const now = Date.now();
     const retryable = isRetryableRoutineIssue(args.issue);
-    // A later session result must not erase an uncertain delivery recorded by finishSend.
     const issue = state.issue && !isRetryableRoutineIssue(state.issue)
       ? state.issue : retryable ? undefined : args.issue;
     await ctx.db.patch(state._id, {
@@ -317,7 +307,6 @@ export const recordSession = internalMutation({
   },
 })
 
-/** Lease a candidate for browser screening; assignment and quota wait for approval. */
 export const reserve = internalMutation({
   args: { automationId: v.id('automations'), profileId: v.id('profiles') },
   handler: async (ctx, args) => {
@@ -344,8 +333,6 @@ export const reserve = internalMutation({
         if (
           candidate.screenedAt !== undefined &&
           candidate.classification &&
-          // A category this policy excludes, or a male lead that failed the
-          // English text check, is never screened again by the same policy.
           (!(e.policy.allowedCategories ?? ['male']).includes(candidate.classification) ||
             (candidate.classification === 'male' && candidate.englishTextCheckPassed !== true))
         )
@@ -392,8 +379,6 @@ export const beginFollow = internalMutation({
       canFollow(e) && today === args.date &&
       (!lead.outreachListId || ((await ctx.db.get(lead.outreachListId)) && lead.outreachAutomationId === args.automationId && profileOutreach(e.policy, args.profileId)?.leadListId === lead.outreachListId)));
     if (!allowed || !lead || !e) return false;
-    // Screening already reserves the initial day's slot. A later-day follow
-    // must reserve today's slot in the same transaction as its follow intent.
     if (dayKey(lead.screenedAt!) !== today) {
       const state = await ensureProgress(ctx, args.profileId);
       const { used, allowance, followed } = dailyOutreachQuota(e.policy, state, today, args.profileId);
@@ -401,14 +386,12 @@ export const beginFollow = internalMutation({
       await ctx.db.patch(state._id, { outreachQuotaDate: today, outreachUsedToday: used + 1, outreachAllowanceToday: allowance,
         followedToday: followed, updatedAt: now });
     }
-    // Persist cleanup intent before the browser click, including a lost confirmation/restart.
     await ctx.db.patch(lead._id, { followStartedAt: now, followAttemptId: args.attemptId, unfollowAt: now + (lead.unfollowDays ?? 7) * 86_400_000,
     });
     return true;
   },
 });
 
-/** Only the caller that never started input may release its own follow intent. */
 export const cancelFollow = internalMutation({
   args: { profileId: v.id('profiles'), leadId: v.id('leads'), attemptId: v.string() },
   handler: async (ctx, args) => {
@@ -433,14 +416,12 @@ function pendingDm(lead: Doc<'leads'>, profileId: Id<'profiles'>) {
     !lead.dmSent && !lead.dmBlocked && lead.dmStartedAt === undefined;
 }
 
-// Request replies can predate a lead's import or sender assignment.
 async function requestReplyClaimed(ctx: QueryCtx, profileId: Id<'profiles'>, username: string) {
   return !!await ctx.db.query('requestReplies').withIndex('by_profile_username', q =>
     q.eq('profileId', profileId).eq('username', username))
     .filter(q => q.neq(q.field('status'), 'pending')).first();
 }
 
-/** Scan notifications once daily while outreach leads are awaiting follow-backs. */
 export const notifications = internalQuery({
   args: outreachArgs,
   handler: async (ctx, args) => {
@@ -455,7 +436,6 @@ export const notifications = internalQuery({
   },
 });
 
-/** Persist follow-back evidence independently of DM settings or delivery attempts. */
 export const recordNotifications = internalMutation({
   args: { ...outreachArgs, date: v.string(), events: v.array(v.object({ username: v.string(),
     kind: v.union(v.literal('follow'), v.literal('like'), v.literal('comment')), timeUpperBound: v.optional(v.number()) })) },
@@ -498,14 +478,13 @@ export const dmTasks = internalQuery({
         tasks.push({ leadId: lead._id, username: lead.username,
           fullName: lead.fullName, message: route.message, date: dayKey(),
         });
-        if (tasks.length === 50) return tasks; // More than can fit in a single browser session.
+        if (tasks.length === 50) return tasks;
       }
     }
     return tasks;
   },
 });
 
-/** Atomically authorize one Send after a qualifying follow-back. */
 export const beginSend = internalMutation({
   args: { ...outreachArgs, leadId: v.id('leads'), date: v.string(), now: v.optional(v.number()) },
   handler: async (ctx, args) => {
@@ -520,7 +499,6 @@ export const beginSend = internalMutation({
   },
 });
 
-/** Reconcile observed chat history without counting a historical manual DM as today's send. */
 export const recordExistingDm = internalMutation({
   args: { ...outreachArgs, username: v.string(), threadId: v.optional(v.string()) },
   handler: async (ctx, args) => {
@@ -567,7 +545,6 @@ export const finishSend = internalMutation({
         sentToday: (state.dmCountDate === args.date ? (state.sentToday ?? 0) : 0) + 1,
       });
     } else if (args.blocked) {
-      // A confirmed blocked message is never retried.
       await ctx.db.patch(lead._id, { dmBlocked: true });
     } else {
       await ctx.db.patch(state._id, {
@@ -595,7 +572,6 @@ export const followTasks = internalQuery({
     const now = args.now ?? Date.now();
     const due = await ctx.db.query('leads').withIndex('by_unfollow_due', (q) => q.eq('senderId', args.profileId).eq('followed', true).gt('unfollowAt', undefined).lte('unfollowAt', now),
       ).take(5);
-    // Existing follows without a saved deadline retain their original seven-day delay.
     if (due.length < 5) due.push(...(await ctx.db.query('leads')
       .withIndex('by_follow_due', (q) => q.eq('senderId', args.profileId).eq('followed', true).gt('followDate', undefined).lte('followDate', now - followDelay),
           )

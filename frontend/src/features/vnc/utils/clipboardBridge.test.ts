@@ -148,7 +148,6 @@ test('pointer, keyboard, focus, and control changes permanently cancel delayed p
       if (action === 'control') h.cancel()
       else if (action === 'keydown') h.key({ code: 'Tab', key: 'Tab', ctrlKey: false })
       else h.screen.dispatchEvent(new Event(action))
-      // Focus/control can be regained before the old response arrives.
       h.state.focused = true
       h.state.active = true
       h.acknowledge()

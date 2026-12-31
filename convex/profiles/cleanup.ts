@@ -6,7 +6,6 @@ import { leadAvailable, setLeadAvailability } from '../leadMemberships'
 import { LeadStatsChanges } from '../leadStats'
 import { recordOutreachUnfollow } from '../outreachAnalytics'
 
-/** Profile-owned rows have no meaning after the browser profile is deleted. */
 export async function deleteProfileData(ctx: MutationCtx, profileId: Id<'profiles'>) {
   const accounts = await ctx.db
     .query('igAccounts')
@@ -20,7 +19,6 @@ export async function deleteProfileData(ctx: MutationCtx, profileId: Id<'profile
         patch.loginClaim = undefined
       if (proxy.loginCooldownAccountId && accountIds.has(proxy.loginCooldownAccountId))
         patch.loginCooldownAccountId = undefined
-      // Keep the proxy's actual cooldown even after its account is removed.
       if (Object.keys(patch).length) await ctx.db.patch(proxy._id, patch)
     }
   }
@@ -56,7 +54,6 @@ export async function deleteProfileData(ctx: MutationCtx, profileId: Id<'profile
   await cleanupProfileReferences(ctx, profileId)
 }
 
-/** Bound shared-data cleanup so a long-lived profile cannot exceed mutation limits. */
 export async function cleanupProfileReferences(
   ctx: MutationCtx,
   profileId: Id<'profiles'>,
@@ -78,7 +75,6 @@ export async function cleanupProfileReferences(
       postEngagement: undefined,
     }
     await ctx.db.patch(lead._id, patch)
-    // Keep Follow/DM history so deleting a sender cannot cause duplicate outreach.
     const next = { ...lead, ...patch }
     stats.add(lead, next)
     await setLeadAvailability(ctx, lead._id, leadAvailable(next))

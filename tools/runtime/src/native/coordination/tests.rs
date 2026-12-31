@@ -209,7 +209,6 @@ async fn yielded_routines_reload_all_runtime_pages_without_subscription_changes(
     );
     let run = coordination.clone();
     let task = tokio::spawn(async move { run.routines().await });
-    // No Convex transition follows the initial snapshots: worker completion must reload.
     wait_for(async || starts.load(Ordering::Relaxed) >= 2).await;
     assert!(pages.load(Ordering::Relaxed) >= 4);
     task.abort();
@@ -338,7 +337,6 @@ async fn subscriptions_and_deadlines_start_routines_retry_capacity_and_stop_disa
     tokio::time::sleep(Duration::from_millis(75)).await;
     assert!(starts.lock().await.is_empty());
     wait_for(async || stalled.load(Ordering::Relaxed)).await;
-    // A stalled sweep must not block other deadlines or disabling a running worker.
     wait_for(async || processes.ownership().await["processCount"] == 3).await;
     tokio::time::sleep(Duration::from_millis(150)).await;
     assert_eq!(starts.lock().await.len(), 3);
@@ -355,7 +353,6 @@ async fn subscriptions_and_deadlines_start_routines_retry_capacity_and_stop_disa
     wait_for(async || !processes.is_running(&retired).await).await;
     routine_rows.send_modify(|rows| rows.push(json!({"_id":"late","hasRoutine":true,"isActive":true,"configRevision":1,"modelIds":[]})));
     wait_for(async || late_started.load(Ordering::Relaxed)).await;
-    // Disable while the start request is still in flight. Its late success must be stopped.
     routine_rows.send_modify(|rows| rows.retain(|row| row["_id"] != "late"));
     wait_for(async || late_removed.load(Ordering::Relaxed)).await;
     let mut finished = processes.closed.subscribe();

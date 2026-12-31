@@ -53,7 +53,6 @@ pub async fn upgrade(
         })
 }
 
-/// Await every write so slow viewers cannot build an unbounded frame queue.
 async fn relay(socket: WebSocket, tcp: TcpStream) {
     let (mut sender, mut receiver) = socket.split();
     let (mut read, mut write) = tcp.into_split();

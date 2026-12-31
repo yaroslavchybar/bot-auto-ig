@@ -10,7 +10,8 @@ Always response to me in short and plain english.
 - Keep things simple. Channel "yagni" energy unless told otherwise.
 - Typesafety is useful, take advantage of it.
 - Don't be scared to propose bold ideas if they can meaningfully benefit our work.
-- Comments are a great way to clarify functionality and how code is used. Don't comment every line, but feel free to describe (concisely) how functions are used above function definitions, classes, etc.
+- Only add a code comment when it links to an external issue that explains why the code is needed.
+- Give each comment its own issue link. Run `bun run check:comments` to check this rule.
 - This project dont have any users yet so if we do migration we dont need to keep any legacy things.
 - Dont commit, stage, PR changes unless i say that.
 - If bug or issue is just a symthtom then fix root cause.

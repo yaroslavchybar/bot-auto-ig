@@ -16,8 +16,6 @@ const POST_MENU_ITEM = 'text=/^Post$/'
 const CROP_MENU_BUTTON = `${DIALOG} [aria-label="Select crop"]`
 const FIRST_POST_LINK = 'main a[href*="/p/"]'
 
-// Clicks must stay single-engine (plain CSS, text=, xpath): the humanized
-// clicker rejects :has-text/:text-is and chained (>>) locators.
 const dialogButton = (label: 'Next' | 'Share' | 'Done' | 'Original'): string => `text=/^${label}$/`
 const LIKE_BUTTON = 'xpath=//div[@role="dialog"]//*[@aria-label="Like"]'
 const UNLIKE_ICON = 'xpath=//div[@role="dialog"]//*[@aria-label="Unlike"]'
@@ -37,7 +35,6 @@ async function clickDialogButton(page: Page, label: 'Next' | 'Share' | 'Done', s
   return clickVisible(page, dialogButton(label), session)
 }
 
-// The shared click helper moves the cursor before every dialog click.
 async function clickHuman(page: Page, selector: string, session: BrowseSession): Promise<boolean> {
   session.check()
   return clickVisible(page, selector, session)
@@ -52,8 +49,6 @@ async function openCreateDialog(page: Page, log: ActionLogger, session: BrowseSe
   }
   await session.wait(random(800, 1500))
   if (await dialogVisible(page, 'Create new post', session, 5_000)) return true
-  // Create sometimes opens a Post / Live video / Ad menu instead of the dialog.
-  // "Live video" only exists in that menu: confirm it before touching any Post button.
   const menu = page.locator(':text-is("Live video")').first()
   if (await menu.isVisible().catch(() => false)) {
     if (await clickHuman(page, POST_MENU_ITEM, session)) {
@@ -134,7 +129,6 @@ async function sharePost(page: Page, log: ActionLogger, session: BrowseSession):
 
 async function likeNewPost(page: Page, log: ActionLogger, session: BrowseSession): Promise<void> {
   session.check()
-  // The share confirmation can linger over the sidebar and hide the avatar.
   await closeDialog(page, session).catch(() => undefined)
   if (!await openOwnProfile(page, log, session)) {
     log({ event: 'automation.actions.publish.own_like_skipped_own_profile', message: 'Own like skipped: own profile did not open' })
@@ -142,7 +136,6 @@ async function likeNewPost(page: Page, log: ActionLogger, session: BrowseSession
   }
   const link = page.locator(FIRST_POST_LINK).first()
   await link.waitFor({ state: 'visible', timeout: session.timeout(10_000) }).catch(() => undefined)
-  // The grid shifts while thumbnails load; settle it before tapping.
   let opened = false
   for (let attempt = 0; attempt < 3 && !opened; attempt++) {
     session.check()
@@ -169,7 +162,6 @@ async function likeNewPost(page: Page, log: ActionLogger, session: BrowseSession
   await closeDialog(page, session).catch(() => undefined)
 }
 
-/** Profile page → Create → upload → Original → Next → Share → open post → like. True when shared. */
 export async function publishFeedPost(
   page: Page,
   image: FeedImage,

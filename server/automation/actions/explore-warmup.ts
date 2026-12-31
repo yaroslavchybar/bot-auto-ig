@@ -19,7 +19,6 @@ import { EXPLORE_TILE_SELECTOR, matchExploreGrid, readExploreTiles } from './exp
 
 export const EXPLORE_WARMUP_LAST_DAY = 4
 
-/** Search through the UI, scan the grid, and return to it after each opened post. */
 export async function watchTopicPosts(page: Page, topic: string, budget: WarmupActivityBudget,
   seen: Set<string>, session: BrowseSession, log: ActionLogger, maintenance = false, matchesTopic: TopicMatcher = topicContentMatches,
   topics: readonly string[], deps: { search: typeof openTopicResults; scroll: typeof smoothScroll; skip?: typeof quickScroll; grid?: typeof matchExploreGrid } = {
@@ -55,7 +54,6 @@ export async function watchTopicPosts(page: Page, topic: string, budget: WarmupA
     }
     const href = candidates[Math.floor(Math.random() * candidates.length)]!.href
     const tile = page.locator(`main a[href=${JSON.stringify(href)}]`).first()
-    // The model's tile number resolves to its original exact href after asynchronous classification.
     const box = await tile.boundingBox({ timeout: session.timeout(1000) })
     if (!box || !gridRow([{ href, box }], viewport).length) continue
     await (await actionLocator(tile, session.timeout(20_000))).click({ timeout: session.timeout(20_000) })
@@ -65,7 +63,6 @@ export async function watchTopicPosts(page: Page, topic: string, budget: WarmupA
       await article.waitFor({ state: 'visible', timeout: session.timeout(10_000) })
       session.check()
       await assertInstagramReady(page)
-      // The clicked post can use a different route than its grid tile.
       const path = new URL(page.url()).pathname
       const previouslySeen = seen.has(path)
       seen.add(href)
@@ -87,14 +84,12 @@ export async function watchTopicPosts(page: Page, topic: string, budget: WarmupA
       if (!session.stopped()) await closeDialog(page, session)
       else await page.keyboard.press('Escape').catch(() => {})
     }
-    // Process the other matches from this row before scrolling into another row.
   }
   log({ event: 'automation.warmup.topic_results_watched', topic, watchedCount: watched })
 }
 
 const dependencies = { terms: topicSearchTerms, posts: watchTopicPosts, now: Date.now, random }
 
-/** Seed recommendations through Explore before the shared browsing flow, only on days 1–4. */
 export async function runExploreWarmup(page: Page, end: number, config: Record<string, unknown>,
   budget: WarmupActivityBudget, log: ActionLogger, stopped: StopCheck, deps = dependencies): Promise<void> {
   const topics = warmupTopics(config.warmup_topics)

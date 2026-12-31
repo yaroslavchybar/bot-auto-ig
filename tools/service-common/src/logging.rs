@@ -10,7 +10,6 @@ pub fn log_environment(service: &str) -> Value {
         "nodeEnv": env("NODE_ENV", "production")})
 }
 
-/// Keep Rust application events bounded and redact credentials before Docker collects them.
 pub fn write_log_entry(mut entry: Value) {
     if !entry["message"].is_string() {
         entry["message"] = json!(entry["event"]
@@ -99,7 +98,6 @@ pub fn sanitize_log_text(text: &str, secrets: &[String]) -> String {
             (r"(?i)data:image/[^;,\s]+;base64,[a-z0-9+/=_-]+", "[redacted image]"),
         ].into_iter().map(|(pattern, replacement)| (Regex::new(pattern).unwrap(), replacement)).collect()
     });
-    // Parse embedded records so field order, escapes and nested metadata cannot bypass redaction.
     let mut clean = String::with_capacity(text.len());
     let mut copied = 0;
     for (start, _) in text.match_indices('{') {
@@ -225,7 +223,6 @@ mod tests {
                 "message":"Failure fixture-password fixture-key-secret secr\u{fffd}et db.fixture abc"}));
             return;
         }
-        // Inject invalid OS strings into a child process without mutating parallel tests' environment.
         #[cfg(unix)]
         let invalid = {
             use std::os::unix::ffi::OsStringExt;

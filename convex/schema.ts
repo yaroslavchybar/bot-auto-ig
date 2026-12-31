@@ -45,7 +45,6 @@ export default defineSchema({
     scrapeMonitor: v.optional(v.boolean()),
     scrapePostLimit: v.optional(v.number()),
   }),
-  // Keep changing counts separate from list metadata subscriptions.
   leadListCounts: defineTable({
     listId: v.id('leadLists'),
     count: v.optional(v.number()),
@@ -169,8 +168,6 @@ export default defineSchema({
     proxy: v.string(),
     proxyType: v.string(),
     purpose: v.optional(v.union(v.literal('work'), v.literal('login'))),
-    // Max profiles allowed to use this proxy. Optional so rows written
-    // before the limit existed still read; code treats missing as 3.
     maxProfiles: v.optional(v.number()),
     country: v.optional(v.string()),
     loginCooldownUntil: v.optional(v.number()),
@@ -263,7 +260,7 @@ export default defineSchema({
     proxyType: v.optional(v.string()),
     status: v.optional(v.string()),
     inUse: v.boolean(),
-    browserSessionId: v.optional(v.string()), // Fences cookie/status writes from replaced browser workers.
+    browserSessionId: v.optional(v.string()),
     browserSessionRevision: v.optional(v.number()),
     fingerprintOs: v.optional(v.string()),
     fingerprintSeed: v.optional(v.number()),
@@ -280,7 +277,6 @@ export default defineSchema({
     .index('by_logged_in', ['igLoggedIn'])
     .index('by_rename', ['pendingRenameFrom'])
     .index('by_created', ['createdAt']),
-  // Worker subscriptions only depend on these small, independently changing projections.
   scraperProfiles: defineTable({
     paused: v.optional(v.boolean()),
     profileId: v.id('profiles'),
@@ -298,7 +294,6 @@ export default defineSchema({
     requests: v.array(v.object({ id: v.string(), reservedAt: v.number() })),
     sleepUntil: v.optional(v.number()),
   }).index('by_profile', ['profileId']),
-  // Proxy tables read this small projection instead of profile cookies and runtime state.
   proxyProfileAssignments: defineTable({
     profileId: v.id('profiles'),
     name: v.string(),
@@ -350,20 +345,13 @@ export default defineSchema({
     .index('by_source_scheduled', ['sourceId', 'scheduled'])
     .index('by_due', ['scheduled', 'monitoring', 'nextCheckAt']),
 
-  // Per-profile daily budget, initialized on the first warm-up attempt each UTC day.
   warmupStates: defineTable({
     profileId: v.id('profiles'),
-    // Warm-up day counter. Starts at 1, bumped once per day the profile runs warm-up.
     day: v.number(),
-    // UTC date (YYYY-MM-DD) the counters below belong to.
     date: v.string(),
-    // Next maintenance rest day, spaced 5–7 UTC calendar days apart.
     nextRestDate: v.optional(v.string()),
-    // How many times warm-up ran for this profile today.
     runsToday: v.number(),
-    // Minutes assigned for today's warm-up runs.
     todayMinutes: v.number(),
-    // Elapsed session time, capped at the assigned daily budget.
     minutesUsedToday: v.optional(v.number()),
     activityPlan: v.optional(warmupActivityValidator),
     activityUsed: v.optional(warmupActivityValidator),
@@ -371,33 +359,23 @@ export default defineSchema({
       v.array(v.object({ username: v.string(), runId: v.string(), confirmed: v.boolean() })),
     ),
     followBlockedDate: v.optional(v.string()),
-    // An interrupted worker keeps its reservation until the next UTC day.
     activeRun: v.optional(
       v.object({ id: v.string(), minutes: v.number(), restMinutes: v.number() }),
     ),
     nextRunAt: v.optional(v.number()),
     lastAutomationId: v.optional(v.string()),
-    // Recent run ids for deduping retried record calls. Bounded so the
-    // row cannot grow without limit; retries arrive within seconds.
     recentRunIds: v.optional(v.array(v.string())),
   })
     .index('by_profile', ['profileId'])
     .index('by_active_run', ['activeRun.id']),
 
-  // ═══════════════════════════════════════════════════════════════════
-  // AUTOMATION SYSTEM TABLES
-  // ═══════════════════════════════════════════════════════════════════
-
   automations: defineTable({
     routine: v.optional(routineValidator),
-    // Definition fields
     name: v.string(),
     description: v.optional(v.string()),
 
-    // Active toggle: disabled automations cannot be started
     isActive: v.optional(v.boolean()),
 
-    // Execution fields
     modelIds: v.optional(v.array(v.id('models'))),
     status: v.optional(
       v.union(
@@ -415,7 +393,6 @@ export default defineSchema({
     completedAt: v.optional(v.number()),
     error: v.optional(v.string()),
 
-    // Timestamps
     createdAt: v.number(),
     updatedAt: v.number(),
   })

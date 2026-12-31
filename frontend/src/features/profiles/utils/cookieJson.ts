@@ -1,10 +1,5 @@
-/** Default domain for cookies pasted without one. This app only
- * automates Instagram, and Playwright requires a url or domain+path
- * to set a cookie - so domain-less input gets .instagram.com. The
- * normalized result shown in the form always makes this explicit. */
 const DEFAULT_COOKIE_DOMAIN = '.instagram.com'
 
-/** Omit unchanged cookies so saving other fields preserves the live session. */
 export function getCookieUpdate(next: string | undefined, previous: string | undefined): string | undefined {
   const normalizedNext = normalizeCookiesJsonForForm(next ?? '').normalized
   const normalizedPrevious = normalizeCookiesJsonForForm(previous ?? '').normalized
@@ -35,17 +30,10 @@ function extractCookieList(input: unknown): unknown[] {
   if (Array.isArray(input.cookie)) return input.cookie
   if (isRecord(input.data) && Array.isArray(input.data.cookies))
     return input.data.cookies
-  // A single cookie object, e.g. {"name":"sessionid",...}
   if (typeof input.name === 'string') return [input]
   throw new Error('Cookies JSON must be an array or include a cookies array')
 }
 
-/**
- * Parses Netscape cookies.txt format (tab-separated lines as exported by
- * "Get cookies.txt" style extensions and curl):
- *   [#HttpOnly_]domain \t subdomains \t path \t secure \t expires \t name \t value
- * Returns null when the text is not in this format.
- */
 function parseNetscapeCookies(text: string): unknown[] | null {
   if (!text.includes('\t')) return null
   const list: unknown[] = []
@@ -78,11 +66,6 @@ function parseNetscapeCookies(text: string): unknown[] | null {
 
 const COOKIE_PAIR_NAME_PATTERN = /^[^\s;,\\"/]+$/
 
-/**
- * Parses document.cookie style strings ("sessionid=abc; csrftoken=def").
- * Values may contain "=" (split on the first one only). Returns null when
- * the text does not look like cookie pairs.
- */
 function parseCookiePairs(text: string): unknown[] | null {
   if (!text.includes('=')) return null
   const list: unknown[] = []
@@ -91,9 +74,6 @@ function parseCookiePairs(text: string): unknown[] | null {
     if (eq <= 0) return null
     const name = part.slice(0, eq).trim()
     if (!name || !COOKIE_PAIR_NAME_PATTERN.test(name)) return null
-    // Keep the raw value byte-for-byte: cookie values are opaque
-    // server-issued tokens (often percent-encoded). Decoding here would
-    // corrupt them (e.g. %3A -> ":") and break the stored session.
     const value = part.slice(eq + 1).trim()
     list.push({ name, value })
   }
@@ -107,8 +87,6 @@ function normalizeCookie(cookie: unknown, index: number): CookieShape {
 
   const name = String(cookie.name ?? '').trim()
   if (!name) throw new Error(`Cookie at index ${index} is missing name`)
-  // Empty values are allowed: real browser exports include valueless
-  // cookies, and one of them must not block saving the whole jar.
   const value = String(cookie.value ?? '').trim()
 
   const url = String(cookie.url ?? '').trim()

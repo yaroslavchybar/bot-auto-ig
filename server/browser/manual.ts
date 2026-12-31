@@ -7,11 +7,6 @@ function arg(name: string): string | undefined {
   return index >= 0 ? process.argv[index + 1] : undefined
 }
 
-/**
- * Cooperative stop: the server writes `stop` to stdin (signals don't reach
- * detached children on Windows). The lifecycle abort below runs the same
- * clean shutdown as SIGTERM/SIGBREAK and frees the license seat.
- */
 function watchStdinForStop(): void {
   try {
     process.stdin.setEncoding('utf8')
@@ -62,6 +57,5 @@ async function main(): Promise<void> {
 
 main().catch(() => {
   releaseStdin()
-  // The session scope already emitted its failure.
   process.exitCode = 1
 })

@@ -37,7 +37,6 @@ const IgAccountsPage = lazy(() =>
 )
 import type { NavId } from '@/components/layout/app-sidebar'
 
-// Keep page imports outside the router: pages also import its hooks.
 export type RouteMeta = {
   Page: React.ComponentType
   breadcrumb: string

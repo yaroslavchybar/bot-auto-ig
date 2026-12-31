@@ -4,7 +4,6 @@ import { dayKey } from './routinePolicy'
 
 const MAX_OUTREACH_ANALYTICS_ROWS = 10_000
 
-/** The lead's cohort pointer makes confirmed follows and later conversions count exactly once. */
 export async function recordOutreachFollow(
   ctx: MutationCtx,
   lead: Doc<'leads'>,
@@ -55,7 +54,6 @@ export async function recordOutreachUnfollow(ctx: MutationCtx, lead: Doc<'leads'
   if (row) await ctx.db.patch(row._id, { pending: Math.max(0, row.pending - 1) })
 }
 
-/** Conversions belong to the original follow date, not the day the notification was read. */
 export async function outreachSummary(
   ctx: QueryCtx,
   start: string | undefined,

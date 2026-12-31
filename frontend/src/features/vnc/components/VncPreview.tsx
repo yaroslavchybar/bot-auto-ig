@@ -23,7 +23,6 @@ function PreviewImage({ vncPort }: { vncPort: number }) {
   const [preview, setPreview] = useState<{ port: number; image: string } | null>(null)
   const [failed, setFailed] = useState(false)
 
-  // Leaving the viewport unmounts this loader and releases the snapshot.
   useEffect(() => {
     return () => {
       if (preview) URL.revokeObjectURL(preview.image)
@@ -54,7 +53,6 @@ function PreviewImage({ vncPort }: { vncPort: number }) {
           }, 10000)
       }
     }
-    // Spread initial captures when a whole grid becomes visible at once.
     timer = setTimeout(() => {
       void refresh()
     }, Math.random() * 1000)

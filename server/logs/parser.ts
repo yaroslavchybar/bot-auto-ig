@@ -1,13 +1,12 @@
 import { isLogEntry, type LogEntry } from '../shared/loggingTypes.js'
 
-/** Logs and the worker control protocol share a pipe, but have separate consumers. */
 export function parseLogLine(raw: string): LogEntry | null {
   const line = raw.trim()
   if (!line) return null
   try {
     const entry: unknown = JSON.parse(line)
     if (isLogEntry(entry)) return entry
-  } catch { /* Libraries may write plain text. The parent wraps it as JSON. */ }
+  } catch {}
   return null
 }
 

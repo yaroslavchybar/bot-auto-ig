@@ -17,8 +17,6 @@ const VncViewer = lazy(() =>
   })),
 )
 
-/* ── Session resolution hook ── */
-
 function useVncSessionResolution() {
   const navigate = useNavigate()
   const { automationId: rawAutomationId, profileName: rawProfileName } = useParams()
@@ -70,8 +68,6 @@ export function VncSessionPage() {
   return <ResolvedVncSessionPage key={sessionKey(session)} session={session} onBack={handleBack} />
 }
 
-/* ── Missing/error view ── */
-
 function VncMissingParamsView({
   onBack,
   message,
@@ -100,15 +96,6 @@ function VncMissingParamsView({
   )
 }
 
-/* ── Control handoff ──
- *
- * An automation session has a live agent driving the browser, so enabling remote
- * input directly would race the agent. Taking control therefore stops the
- * automation first and waits for the server ack. The stop kills the worker
- * (and its browser stream), so input stays locked and the UI says so.
- * Manual sessions have no agent, so input unlocks immediately.
- */
-
 type ControlState = 'locked' | 'confirm' | 'unlocked' | 'agent-stopped'
 
 type ControlHandoff = {
@@ -129,9 +116,7 @@ function handoffErrorMessage(error: unknown): string {
       const parsed = JSON.parse(error.message) as { error?: { message?: unknown } }
       const message = parsed?.error?.message
       if (typeof message === 'string' && message.trim()) return message
-    } catch {
-      /* fall through to raw message */
-    }
+    } catch {}
     return error.message.trim() || `Request failed (HTTP ${error.status})`
   }
   return error instanceof Error ? error.message : 'Request failed'
@@ -158,7 +143,6 @@ function useControlHandoff(session: DisplaySession): ControlHandoff {
   const dismissError = useCallback(() => setError(null), [])
 
   const confirmTake = useCallback(() => {
-    // No agent owns a manual browser — unlock input without a round trip.
     if (isManual) {
       setControlState('unlocked')
       return
@@ -173,7 +157,6 @@ function useControlHandoff(session: DisplaySession): ControlHandoff {
         })
         setControlState('agent-stopped')
       } catch (e) {
-        // "Not running" still means no agent drives the browser — safe.
         if (e instanceof ApiError && e.status === 400) {
           setControlState('agent-stopped')
         } else {
@@ -203,8 +186,6 @@ function useControlHandoff(session: DisplaySession): ControlHandoff {
   }
 }
 
-/* ── Resolved page ── */
-
 function ResolvedVncSessionPage({
   session,
   onBack,
@@ -230,8 +211,6 @@ function ResolvedVncSessionPage({
     />
   )
 }
-
-/* ── Mobile Layout ── */
 
 function VncMobileLayout({
   session,
@@ -267,8 +246,6 @@ function VncMobileLayout({
     </div>
   )
 }
-
-/* ── Control Toggle ── */
 
 function ControlToggle({ handoff, onBack }: { handoff: ControlHandoff; onBack: () => void }) {
   const { controlState, isManual, working, error } = handoff
@@ -351,8 +328,6 @@ function ControlToggle({ handoff, onBack }: { handoff: ControlHandoff; onBack: (
   )
 }
 
-/* ── Desktop Layout ── */
-
 function VncDesktopLayout({
   session,
   handoff,
@@ -426,8 +401,6 @@ function VncDesktopPanels({
     </div>
   )
 }
-
-/* ── VNC Stream Panel with overlay ── */
 
 function VncStreamPanel({
   session,

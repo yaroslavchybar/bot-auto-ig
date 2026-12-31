@@ -3,7 +3,6 @@ import type { Doc, Id } from './_generated/dataModel'
 
 export const SCREENING_FAILURE_LIMIT = 3
 
-/** Started or completed outreach must never return to the new-lead pool. */
 export const hasOutreachHistory = (
   lead: Pick<
     Doc<'leads'>,
@@ -50,7 +49,6 @@ export const leadAvailable = (
   !(lead.screeningStatus === 'ready' && !lead.classification) &&
   !hasOutreachHistory(lead)
 
-/** Keep all of a lead's list indexes in sync with its outreach state. */
 export async function setLeadAvailability(
   ctx: MutationCtx,
   leadId: Id<'leads'>,
@@ -68,7 +66,6 @@ export async function setLeadAvailability(
   )
 }
 
-/** One row per lead/list pair, with availability matching the lead. */
 export async function addMembership(
   ctx: MutationCtx,
   leadId: Id<'leads'>,
@@ -100,7 +97,6 @@ export async function addMembership(
   if (counter?.count !== undefined) {
     await ctx.db.patch(counter._id, { count: counter.count + 1 })
   } else if (counter) {
-    // A concurrent insert invalidates an in-progress backfill's snapshot.
     await ctx.db.patch(counter._id, { revision: (counter.revision ?? 0) + 1 })
   }
 }

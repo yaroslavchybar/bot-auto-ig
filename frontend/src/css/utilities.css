@@ -1,4 +1,3 @@
-/* Preserve the subtle card + header tint over a solid base while rows scroll underneath. */
 @utility bg-table-header {
   background-color: var(--shell);
   background-image:

@@ -15,7 +15,6 @@ export function VncFilePicker({ vncPort, visible }: { vncPort: number; visible: 
   const dismissed = useRef<string | null>(null)
   const base = `/api/displays/${vncPort}/file-picker`
 
-  // Visibility pauses polling, but uploads belong to the mounted session.
   useEffect(() => () => { upload.current?.abort() }, [base])
 
   useEffect(() => {
@@ -40,10 +39,8 @@ export function VncFilePicker({ vncPort, visible }: { vncPort: number; visible: 
     if (!visible || !request || prompted.current === request.id) return
     prompted.current = request.id
     selection.current = request
-    // A click in the remote viewer may still grant local user activation.
-    // If it has expired, the visible button opens the picker instead.
     if (navigator.userActivation?.isActive) {
-      try { input.current?.showPicker() } catch { /* Keep the button available. */ }
+      try { input.current?.showPicker() } catch {}
     }
   }, [request, visible])
 

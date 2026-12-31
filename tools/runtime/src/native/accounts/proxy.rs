@@ -113,7 +113,6 @@ impl Proxies {
             .try_lock_owned()
             .ok()
     }
-    // An unacknowledged browser cancellation must never permit IP reuse in this runtime.
     pub async fn quarantine(&self, guard: OwnedMutexGuard<()>) {
         self.quarantine.lock().await.push(guard);
     }

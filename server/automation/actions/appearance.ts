@@ -9,7 +9,6 @@ import { reportUiFailure, withUiDiagnosticContext } from './ui-diagnostics.js'
 
 export type InstagramTheme = 'light' | 'dark'
 
-/** Country-default IANA timezones include daylight-saving changes; never use the server's local clock. */
 export function sessionTheme(timezone: string | undefined, now = Date.now()): InstagramTheme | undefined {
   if (!timezone) return undefined
   try {
@@ -20,7 +19,6 @@ export function sessionTheme(timezone: string | undefined, now = Date.now()): In
 
 const dependencies = { click: clickLiveAction, check: assertInstagramReady, now: Date.now }
 
-/** Set Instagram's saved appearance once at browsing startup, through its normal More menu. */
 export async function setSessionAppearance(page: Page, timezone: string | undefined, parent: BrowseSession,
   log: ActionLogger, deps = dependencies): Promise<void> {
   parent.check()
@@ -28,7 +26,6 @@ export async function setSessionAppearance(page: Page, timezone: string | undefi
   if (!theme) { log({ event: 'automation.session.appearance', outcome: 'skipped', reason: 'proxy_timezone_unknown' }); return }
   const root = page.locator(`html.__fb-${theme}-mode`)
   if (await root.isVisible()) { log({ event: 'automation.session.appearance', theme, timezone, outcome: 'unchanged' }); return }
-  // Several humanized cursor moves must finish before the switch can be clicked.
   const setting = new BrowseSession(Math.min(parent.end, deps.now() + 30_000), () => parent.stopped())
   const menu = page.locator('a:has(svg[aria-label="Settings"])').filter({ visible: true }).first()
   const moreMenu = page.getByRole('dialog').filter({ visible: true }).last()
@@ -46,7 +43,6 @@ export async function setSessionAppearance(page: Page, timezone: string | undefi
     () => deps.click(page, target, session, 10_000, { action: 'appearance', stage, controls: panel }))
   let opened = false
   try {
-    // Leave an existing viewer or account prompt to its owning action.
     if (await page.getByRole('dialog').filter({ visible: true }).count()) {
       log({ event: 'automation.session.appearance', theme, timezone, outcome: 'skipped', reason: 'existing_dialog' })
       return
@@ -65,8 +61,6 @@ export async function setSessionAppearance(page: Page, timezone: string | undefi
         return value
       })
       if ((checked === 'true') !== (theme === 'dark')) {
-        // The row's accessible name also includes the nested switch label, so select by its control.
-        // Use the row; clicking its nested input did not reliably change the saved appearance.
         const row = panel.getByRole('button').filter({ has: page.getByRole('switch', { name: 'Dark mode', exact: true }) })
         await click(row, 'change_theme')
       }

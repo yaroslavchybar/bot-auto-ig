@@ -1,9 +1,4 @@
 #!/bin/sh
-# Seed the persisted Cloak cache with the Pro binary baked at image build
-# time, so the first boot copies locally instead of downloading ~300MB.
-# Safe to run every boot: exits immediately when the live cache already has
-# a Pro binary, or when nothing was baked in. The runtime falls back to
-# downloading if versions ever mismatch.
 set -e
 BAKED=/root/.cloakbrowser
 LIVE=/app/data/.cloakbrowser

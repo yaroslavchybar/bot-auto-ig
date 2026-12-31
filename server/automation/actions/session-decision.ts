@@ -9,7 +9,6 @@ export function publishSessionDecision(page: Page, decision: SessionDecision | n
   if (state) { state.revision++; state.report(decision) }
 }
 
-/** Late AI replies cannot overwrite a newer item, navigation, or browser lease. */
 export function beginSessionDecision(page: Page, decision: SessionDecision): Reporter {
   publishSessionDecision(page, decision)
   const state = reporters.get(page), revision = state?.revision
@@ -19,7 +18,6 @@ export function beginSessionDecision(page: Page, decision: SessionDecision): Rep
   }
 }
 
-/** Scope live decisions to one browser lease and clear them on main-frame navigation. */
 export function attachSessionDecisions(page: Page, report: Reporter): () => void {
   reporters.set(page, { report, revision: 0 })
   const navigated = (frame: Frame) => {

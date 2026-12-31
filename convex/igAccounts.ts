@@ -51,7 +51,6 @@ export const pageInternal = internalQuery({
 export const availableCountInternal = internalQuery({
   args: {},
   handler: async (ctx) => {
-    // Batch creation allows at most 100; read one extra row to indicate more.
     const limit = 100
     const rows = await ctx.db
       .query('igAccounts')
@@ -92,7 +91,6 @@ export const byProfileInternal = internalQuery({
   },
 })
 
-/** Subscription payload contains only login timing, never credentials. */
 export const loginWork = query({
   args: { bridgeToken: v.string() },
   handler: async (ctx, { bridgeToken }) => {
@@ -117,7 +115,6 @@ export const loginWork = query({
   },
 })
 
-/** Subscribe to linked profiles only. Changes to cookies or post counts don't trigger work. */
 export const setupWork = query({
   args: { bridgeToken: v.string(), cursor: v.union(v.string(), v.null()) },
   handler: async (ctx, { bridgeToken, cursor }) => {
@@ -220,7 +217,6 @@ const minLoginProxyCooldown = 3 * 24 * 60 * 60_000
 const maxLoginProxyCooldown = 5 * 24 * 60 * 60_000
 const loginClaimMs = 15 * 60_000
 
-/** A Convex write serializes claims across workers before Instagram is contacted. */
 export const claimLoginProxyInternal = internalMutation({
   args: {
     id: v.id('igAccounts'),
@@ -289,7 +285,6 @@ async function finishLoginProxyClaim(
   return true
 }
 
-/** Commit the browser result and Login proxy cooldown together. */
 export const recordBrowserLoginInternal = internalMutation({
   args: {
     id: v.id('igAccounts'),

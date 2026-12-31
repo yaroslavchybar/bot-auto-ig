@@ -4,7 +4,6 @@ import { random, type ActionLogger } from './shared.js'
 import { BrowseSession } from './session.js'
 import { actionLocator, clickAction } from './action-locator.js'
 
-/** The Home route can retain query parameters or a fragment after closing a panel. */
 export function isInstagramHome(page: Pick<Page, 'url'>): boolean {
   try {
     const url = new URL(page.url())
@@ -32,8 +31,6 @@ function consentControl(page: Page, label: string): Locator {
   ].join(', '))
 }
 
-// Instagram can redirect Home to a multi-page consent flow. Choose the
-// free, less-personalized path and only click controls on that flow.
 async function dismissConsent(page: Page, session: BrowseSession): Promise<boolean> {
   if (!isInstagramConsentPage(page)) return false
   const clicked = new Set<string>()
@@ -54,8 +51,6 @@ async function dismissConsent(page: Page, session: BrowseSession): Promise<boole
       if (clicked.has(name) ||
         (name === 'continue' && !clicked.has('free')) ||
         (name === 'ok' && !clicked.has('less'))) continue
-      // This heading also identifies a resumed flow that opened directly on
-      // the agreement screen, where this call did not click Continue.
       if (name === 'agree' && !await page.getByText(/To use our products free of charge with ads, agree to/i)
         .first().isVisible().catch(() => false)) continue
       if (name === 'confirm' && !await page.getByText("Here's what to expect with less-personalized ads", { exact: true })
@@ -65,7 +60,6 @@ async function dismissConsent(page: Page, session: BrowseSession): Promise<boole
       for (let i = 0; i < count; i++) {
         const button = controls.nth(i)
         if (!await button.isVisible().catch(() => false) || !await button.isEnabled().catch(() => false)) continue
-        // Choice cards include descriptions; the other controls must match in full.
         const text = (await button.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
         const choiceLabel = (name === 'free' || name === 'less') &&
           await button.getByText(label, { exact: true }).count().catch(() => 0) > 0
@@ -90,7 +84,6 @@ async function dismissConsent(page: Page, session: BrowseSession): Promise<boole
   return clicked.size > 0
 }
 
-/** Close the Meta account announcement without opening its "See what's new" flow. */
 export async function dismissMetaAccountPopup(page: Page, session = new BrowseSession(Date.now() + 5_000)): Promise<boolean> {
   session.check()
   try {
@@ -121,7 +114,6 @@ export async function dismissMetaAccountPopup(page: Page, session = new BrowseSe
   }
 }
 
-// Handles consent screens, Meta announcements and "Not Now" popups.
 export async function dismissPopups(page: Page, session = new BrowseSession(Date.now() + 15_000)): Promise<boolean> {
   session.check()
   const consentClicked = await dismissConsent(page, session)
@@ -135,7 +127,6 @@ export async function dismissPopups(page: Page, session = new BrowseSession(Date
     if (!await button.isVisible().catch(() => false)) continue
     visible++
     session.check()
-    // Keep the clicked dialog's handle; another Not Now button may shift into this index.
     const popup = await button.locator('xpath=ancestor::*[@role="dialog"][1]')
       .elementHandle({ timeout: session.timeout(1_000) }).catch(() => null)
     if (!popup) continue
@@ -159,7 +150,6 @@ export async function dismissPopups(page: Page, session = new BrowseSession(Date
 export async function closeDialog(page: Page, session = new BrowseSession()): Promise<void> {
   const sleep = session.wait
   session.check()
-  // X button first (real <button> with Close icon); Escape as fallback.
   try {
     const dialog = page.locator('div[role="dialog"]').first()
     const scope = (await dialog.isVisible().catch(() => false)) ? dialog : page
@@ -169,14 +159,12 @@ export async function closeDialog(page: Page, session = new BrowseSession()): Pr
       await sleep(random(400, 900))
       return
     }
-  } catch {
-  }
+  } catch {}
   session.check()
   await page.keyboard.press('Escape').catch(() => undefined)
   await sleep(random(300, 700))
 }
 
-// Sidebar Home button. True if home loaded.
 async function goHomeViaUi(page: Page, session: BrowseSession): Promise<boolean> {
   const sleep = session.wait
   session.check()
@@ -194,8 +182,6 @@ async function goHomeViaUi(page: Page, session: BrowseSession): Promise<boolean>
   }
 }
 
-// Back to feed the human way: browser Back (Alt+Left, same as the back
-// button) until the feed shows, then sidebar Home. Direct goto last resort.
 export async function backToFeed(page: Page, log: ActionLogger, session = new BrowseSession()): Promise<void> {
   const sleep = session.wait
   session.check()

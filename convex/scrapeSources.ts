@@ -23,7 +23,6 @@ const withinMonitorRange = (list: Doc<'leadLists'>, firstScrapedAt: number | und
   list.scrapeMonitor !== false &&
   (firstScrapedAt === undefined || firstScrapedAt + DAY > Date.now())
 
-/** Backfill the oldest known scrape time once; rediscovery never extends the window. */
 async function ensureExpiry(ctx: MutationCtx, post: Doc<'scrapePosts'>) {
   if (post.firstScrapedAt !== undefined || post.lastScrapedAt === undefined) return
   const firstScrapedAt = post.lastScrapedAt
@@ -63,7 +62,6 @@ export const sources = query({
       })),
 })
 
-/** Overview rows need counts, not live per-source progress or worker state. */
 export const summary = query({
   args: { listId: v.id('leadLists') },
   handler: async (ctx, { listId }) => {
@@ -182,7 +180,6 @@ export const settings = mutation({
       .query('scrapeSources')
       .withIndex('by_list_username', (q) => q.eq('listId', listId))
       .take(100)
-    // Fence in-flight work so changing the range never saves out-of-range leads.
     for (const source of sources) {
       await ctx.db.patch(source._id, {
         ...releasedSourceRun,
@@ -236,7 +233,6 @@ export const remove = mutation({
   },
 })
 
-/** Bounded cleanup also cancels pending work after a source/list is removed. */
 export const cleanup = internalMutation({
   args: { sourceId: v.id('scrapeSources'), remove: v.boolean() },
   handler: async (ctx, { sourceId, remove }) => {
@@ -261,7 +257,6 @@ export const cleanup = internalMutation({
   },
 })
 
-/** Reconcile monitors with list settings in bounded batches; keep initial scrapes intact. */
 export const resumeMonitoring = internalMutation({
   args: { sourceId: v.id('scrapeSources'), cursor: v.optional(v.string()) },
   handler: async (ctx, { sourceId, cursor }) => {
@@ -288,7 +283,6 @@ export const resumeMonitoring = internalMutation({
   },
 })
 
-/** Keep the newest selected posts and cancel outdated monitors, in bounded batches. */
 export const trimPosts = internalMutation({
   args: {
     sourceId: v.id('scrapeSources'),
@@ -304,7 +298,6 @@ export const trimPosts = internalMutation({
     const list = await ctx.db.get(source.listId)
     if (!list) return
     const key = `${lookbackDays(list)}:${postLimit(list)}:${list.scrapeMonitor !== false}:${source.lastPostsCheckAt ?? 0}`
-    // A later settings save starts a fresh pass; stale continuations must not delete posts.
     if (args.settingsKey && args.settingsKey !== key) return
     const batch = await ctx.db
       .query('scrapePosts')
@@ -459,7 +452,6 @@ export async function activeSource(
   return source
 }
 
-/** One fenced source lease serializes discovery and post checks, including crash recovery. */
 export const claim = internalMutation({
   args: {},
   handler: async (ctx) => {
@@ -492,7 +484,6 @@ export const claim = internalMutation({
     let post = source?.currentPostId ? await ctx.db.get(source.currentPostId) : null
     let runKind: 'posts' | 'likers' = source?.runKind ?? 'posts'
     if (!source) {
-      // Due monitoring must not wait behind a large initial discovery backlog.
       for (const queue of ['monitor', 'source', 'pending'] as const) {
         if (queue === 'source') {
           source = await ctx.db
@@ -645,7 +636,6 @@ export const registerPosts = internalMutation({
         .withIndex('by_source_media', (q) => q.eq('sourceId', source._id).eq('mediaId', post.id))
         .first()
       if (old) await ensureExpiry(ctx, old)
-      // Daily discovery must not extend a post's original monitoring window.
       const eligible =
         list.scrapeMonitor !== false && withinMonitorRange(list, old ? firstScrape(old) : undefined)
       const pending = old?.lastScrapedAt === undefined
@@ -765,7 +755,6 @@ export const finish = internalMutation({
   },
 })
 
-/** Stop at 24 hours even if every session is sleeping or at its request limit. */
 export const expirePost = internalMutation({
   args: { postId: v.id('scrapePosts'), firstScrapedAt: v.number() },
   handler: async (ctx, { postId, firstScrapedAt }) => {

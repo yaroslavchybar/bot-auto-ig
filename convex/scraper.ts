@@ -11,7 +11,6 @@ import { activeSource, nextWork } from './scrapeSources'
 import { patchProfile } from './workerMetadata'
 import { LeadStatsChanges } from './leadStats'
 
-/** Persisted due times wake Rust timers; this subscription never reads a clock. */
 export const work = query({
   args: { bridgeToken: v.string() },
   handler: async (ctx, { bridgeToken }) => {
@@ -77,7 +76,6 @@ const liker = v.object({
   isPrivate: v.optional(v.boolean()),
 })
 
-/** Saving leads is independent of request quotas; each HTTP dispatch is charged separately. */
 export const saveBatch = internalMutation({
   args: { sourceId: v.id('scrapeSources'), runId: v.string(), likers: v.array(liker) },
   handler: async (ctx, args) => {
@@ -197,7 +195,6 @@ export const retryEnrichment = mutation({
   handler: async (ctx) => {
     const rows = await ctx.db
       .query('leads')
-      // Missing and false refusal flags are below true in the index; refused leads are never scanned.
       .withIndex('by_screening', (q) => q.eq('screeningStatus', 'error').lt('screeningRefused', true))
       .take(100)
     const stats = new LeadStatsChanges()

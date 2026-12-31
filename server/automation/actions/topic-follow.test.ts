@@ -104,7 +104,7 @@ test('an exhausted shared profile budget causes no browser access or engagement'
 
 test('off-topic candidates consume only the remaining shared profile allowance', async () => {
   const s = setup('Cooking', 'Dinner', true, ['/trainer_one/', '/trainer_two/', '/trainer_three/'])
-  s.budget.take('profiles') // A previous browsing chunk used one visit.
+  s.budget.take('profiles')
   await s.run()
   assert.deepEqual(s.calls, ['visit'])
   assert.equal(s.budget.used.profiles, 2)

@@ -20,7 +20,6 @@ export function AutomationsPage() {
   const toggle = useMutation(api.automations.mutations.setActive)
   const duplicate = useMutation(api.automations.mutations.duplicate)
   const remove = useMutation(api.automations.mutations.remove)
-  // Desktop: New Automation moves into the app header. Mobile: it stays above the list.
   const headerSlot = useHeaderToolbarSlot('automations-header-slot', 210)
 
   const newAutomationButton = (

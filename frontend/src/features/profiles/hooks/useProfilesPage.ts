@@ -11,8 +11,6 @@ import { useErrorHandler } from '@/hooks/useErrorHandler'
 
 type SetSaving = (active: boolean, generation?: number) => void
 
-/* ── Dialog state management ── */
-
 function useProfileDialogState(profiles: Profile[]) {
   const generationRef = useRef(0)
   const [generation, setGeneration] = useState(0)
@@ -45,16 +43,11 @@ function useProfileDialogState(profiles: Profile[]) {
   }
 }
 
-/* ── Search + filtering ── */
-
-/* ── CRUD: Save handler ── */
-
 function useProfileSave(
   dialogState: ReturnType<typeof useProfileDialogState>,
   handleError: ReturnType<typeof useErrorHandler>['handleError'],
 ) {
   const [pending, setPending] = useState(new Map<number, number>())
-  // Page-wide work uses -1; an older editor's work cannot disable a newer dialog.
   const setSaving: SetSaving = useCallback((active, generation = -1) => setPending(current => {
     const next = new Map(current)
     const count = Math.max(0, (next.get(generation) ?? 0) + (active ? 1 : -1))
@@ -96,8 +89,6 @@ function useProfileSave(
   return { saving: (pending.get(-1) ?? 0) > 0 || (pending.get(dialogState.generation) ?? 0) > 0, setSaving, handleSaveProfile }
 }
 
-/* ── CRUD: Delete + Toggle ── */
-
 function useProfileCrud(
   dialogState: ReturnType<typeof useProfileDialogState>,
   setSaving: SetSaving,
@@ -109,8 +100,6 @@ function useProfileCrud(
     if (!dialogState.deleteProfile) return
     setSaving(true)
     try {
-      // Delete via backend so the DB row and data/profiles/<name> go together.
-      // (Direct Convex removeById leaves the browser folder behind.)
       await apiFetch(`/api/profiles/${encodeURIComponent(dialogState.deleteProfile.name)}`, {
         method: 'DELETE',
       })
@@ -146,8 +135,6 @@ function useProfileCrud(
 
   return { handleDeleteConfirm, toggleUsing, pendingProfileIds }
 }
-
-/* ── Page action handlers ── */
 
 function useProfilePageActions(
   convex: ReturnType<typeof useConvex>,
@@ -211,8 +198,6 @@ function useProfilePageActions(
   }
 }
 
-/* ── Runtime reconciliation effect ── */
-
 function useRuntimeReconciliation() {
   useEffect(() => {
     const reconcile = async () => {
@@ -221,15 +206,11 @@ function useRuntimeReconciliation() {
           '/api/profiles/reconcile-runtime',
           { method: 'POST' },
         )
-      } catch {
-        /* ignore */
-      }
+      } catch {}
     }
     void reconcile()
   }, [])
 }
-
-/* ── Main hook ── */
 
 export function useProfilesPage() {
   const convex = useConvex()

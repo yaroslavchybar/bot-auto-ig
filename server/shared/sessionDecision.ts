@@ -4,7 +4,6 @@ export type SessionDecision =
   | { kind: 'profile'; status: 'checking' | 'unavailable'; username: string }
   | { kind: 'profile'; status: 'complete'; username: string; category: 'male' | 'female' | 'business'; confidence: number }
 
-/** Validate the small public payload; screenshots and prompts never enter the event stream. */
 export function isSessionDecision(value: unknown): value is SessionDecision {
   if (!value || typeof value !== 'object') return false
   const item = value as Record<string, unknown>

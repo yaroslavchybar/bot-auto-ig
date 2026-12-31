@@ -34,7 +34,6 @@ const refusal = () =>
     { error: { message: 'The model refused to answer question account_type' } },
     { status: 502 },
   )
-/** A Response body can only be read once, so every model call gets a fresh copy. */
 const replay = (result: Response) => {
   let body: Promise<string> | undefined
   return (async () => {
@@ -43,7 +42,6 @@ const replay = (result: Response) => {
   }) as typeof fetch
 }
 const options = (result: Response) => ({ key: 'fixture', fetcher: replay(result) })
-/** Replays one response per model call, recording which model each call asked for. */
 const chain = (results: Response[]) => {
   const asked: string[] = []
   const replies = results.map(replay)

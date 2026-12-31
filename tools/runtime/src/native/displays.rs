@@ -164,7 +164,6 @@ impl Displays {
                 .unwrap_or_default()
         );
         let (parts, body) = request.into_parts();
-        // Check ownership once more after the final upload chunk, before the chooser sees EOF.
         let stream = picker_stream(
             body,
             self.sessions.clone(),
@@ -196,7 +195,6 @@ impl Displays {
                 .map_err(|_| Failure::unavailable("Browser file picker unavailable"))?;
             self.check_session(&session, writing).await?;
             let status = response.status();
-            // Picker replies are bounded JSON, including the long-poll response.
             use http_body_util::BodyExt;
             let bytes = http_body_util::Limited::new(response.into_body(), 64 * 1024)
                 .collect()
@@ -482,14 +480,12 @@ async fn linux_lease(
         Ok(())
     }.await;
     session.stream.lock().await.close().await;
-    // Stop clipboard readers before taking down their X11 connection.
     let mut clipboard = session.clipboard.lock().await;
     if let Some(worker) = clipboard.take() {
         worker.stop();
     }
     for (pid, mut child) in children {
         let exited = matches!(child.try_wait(), Ok(Some(_)));
-        // Descendants can remain in the process group after its direct child exits.
         super::processes::kill_tree(pid, false).await;
         if !exited
             && tokio::time::timeout(Duration::from_secs(2), child.wait())

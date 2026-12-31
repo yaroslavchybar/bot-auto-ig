@@ -100,7 +100,6 @@ export function normalizeSessions(input: unknown): DisplaySession[] {
   return out
 }
 
-/** Periodic display snapshots must not erase a newer decision from the same lease. */
 export function mergeSessionSnapshot(
   current: DisplaySession[],
   incoming: unknown,

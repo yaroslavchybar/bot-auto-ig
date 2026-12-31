@@ -3,7 +3,6 @@ import { REQUEST_ID_PATTERN } from './loggingTypes.js';
 
 const contexts = new WeakMap<Request, Record<string, unknown>>();
 
-/** Keep business identifiers only. HTTP payloads may contain passwords and session cookies. */
 export function addRequestContext(request: Request, body: Record<string, unknown>): void {
   const context = contexts.get(request);
   if (!context) return;
@@ -15,7 +14,6 @@ export function addRequestContext(request: Request, body: Record<string, unknown
   }
 }
 
-/** Portable HTTP completion logger for runtimes without the API's Pino/AsyncLocalStorage stack. */
 export function startRequestLog(request: Request, service = 'convex') {
   const startedAt = Date.now();
   const incoming = request.headers.get('x-request-id');

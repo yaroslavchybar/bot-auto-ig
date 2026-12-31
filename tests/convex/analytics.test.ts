@@ -32,10 +32,10 @@ test('date ranges include today, respect UTC boundaries and leave current lead i
   await t.mutation(api.leadStats.initialize, {})
   await t.run(async (ctx) => {
     for (const [date, count] of [
-      ['2026-09-11', 10000], // Outside 30 days.
-      ['2026-09-12', 1000], // First of 30 days.
-      ['2026-10-04', 100], // Outside 7 days.
-      ['2026-10-05', 10], // First of 7 days.
+      ['2026-09-11', 10000],
+      ['2026-09-12', 1000],
+      ['2026-10-04', 100],
+      ['2026-10-05', 10],
       ['2026-10-11', 1],
     ] as const) {
       await recordActivity(ctx, date, {
@@ -57,7 +57,6 @@ test('date ranges include today, respect UTC boundaries and leave current lead i
     expect(result.leads).toMatchObject({ total: 0 })
     expect(result.period).toBe(period)
   }
-  // A result on the next UTC date must not leak into a bounded range.
   await t.run((ctx) => recordActivity(ctx, '2026-10-12', { follows: 50000 }))
   expect(
     (await t.query(api.analytics.overview, { date: '2026-10-11', period: '30days' })).totals

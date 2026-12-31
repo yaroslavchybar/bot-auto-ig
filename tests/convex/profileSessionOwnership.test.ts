@@ -110,7 +110,6 @@ test('lease recovery invalidates a pending startup claim before a replacement ca
       previousBrowserSessionRevision: revision,
       status: running ? 'running' : 'idle', inUse: running,
     })
-  // Recovery wins the race with a running request still in flight.
   expect(await status('dead', 0, false)).toBe(true)
   expect(await status('dead', 0, false)).toBe(true)
   expect(await status('dead', 0, true)).toBe(false)
@@ -123,7 +122,6 @@ test('lease recovery invalidates a pending startup claim before a replacement ca
   expect(await t.run(ctx => ctx.db.get(id))).toMatchObject({
     status: 'running', inUse: true, browserSessionId: 'replacement', browserSessionRevision: 2,
   })
-  // A committed claim is retired by the same release operation; retries stay idempotent.
   expect(await status('replacement', 1, false)).toBe(true)
   expect(await status('replacement', 1, false)).toBe(true)
   expect(await status('replacement', 1, true)).toBe(false)
@@ -131,7 +129,6 @@ test('lease recovery invalidates a pending startup claim before a replacement ca
     name: 'other', inUse: false, createdAt: 0,
   }))
   expect(await status('wrong-profile', 2, false, other)).toBe(false)
-  // An idle cookie import also invalidates the captured lease revision.
   await t.mutation(internal.profiles.mutations.updateByNameInternal, { oldName: (await t.run(ctx => ctx.db.get(id)))!.name, name: 'fixture', cookiesJson: '[]' })
   expect(await status('pending-before-import', 2, false)).toBe(false)
   expect(await status('pending-before-import', 2, true)).toBe(false)

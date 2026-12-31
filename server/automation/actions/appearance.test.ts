@@ -39,7 +39,6 @@ function fixture(dark: boolean, time = '2026-10-15T12:00:00Z', panelVisible = tr
     getByRole: (role: string, options?: { name?: string | RegExp, exact?: boolean }) => {
       if (role === 'switch') return locate('switch')
       if (!options?.name) return locate('buttons')
-      // Live Instagram includes both the row text and its nested switch label in the name.
       const name = 'Dark mode Dark mode'
       if (typeof options.name === 'string') return locate((options.exact ? name === options.name : name.includes(options.name)) ? 'dark' : 'missing')
       return locate('appearance')

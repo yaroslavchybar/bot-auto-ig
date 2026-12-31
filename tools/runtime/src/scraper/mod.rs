@@ -176,7 +176,6 @@ impl Scraper {
         let (status, message, activity) = match result {
             Ok(activity) => ("completed", None, activity),
             Err(mut error) => {
-                // A browser may take ownership after claim, while a Convex checkpoint is in flight.
                 if error.message == "Convex rejected the request" {
                     if let Err(busy) = self.check_available(&job.profile_id) {
                         error = busy;
@@ -225,7 +224,6 @@ impl Scraper {
             let posts = self
                 .apify_posts(&job.username, job.since_date, job.post_limit)
                 .await?;
-            // Hidden/missing like counts cannot safely qualify a profile for monitoring.
             let counts: Option<Vec<u64>> = posts.iter().map(|p| p["likeCount"].as_u64()).collect();
             let average = counts
                 .filter(|v| !v.is_empty())
@@ -251,7 +249,6 @@ impl Scraper {
             .ok_or_else(|| Error::failed("Missing post to scrape"))?;
         self.request("heartbeat", json!({"sourceId":job.id,"runId":job.run_id}))
             .await?;
-        // Retain profile ownership through both the HTTP response and its database checkpoints.
         let mut web = None;
         let snapshot = self.likers(job, post, &mut web).await?;
         let mut seen = HashSet::new();
@@ -365,7 +362,6 @@ impl Scraper {
                 paused: error.status == axum::http::StatusCode::CONFLICT,
                 retry_after_ms: None,
             })?;
-            // Cookies, pause state or the profile name may have changed before acquisition.
             let current = self
                 .api
                 .convex(

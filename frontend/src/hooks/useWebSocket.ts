@@ -15,7 +15,6 @@ interface UseWebSocketOptions {
   onEvent?: (message: WebSocketMessage) => void
 }
 
-// Reconnection backoff constants
 const BASE_RECONNECT_DELAY = 1000
 const MAX_RECONNECT_DELAY = 30000
 
@@ -37,16 +36,12 @@ function getReconnectDelay(attempt: number): number {
   return delay + jitter
 }
 
-/* ── Safely close a WebSocket if it is not already closed ── */
-
 function safeCloseSocket(ws: WebSocket | null) {
   if (!ws) return
   if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
     ws.close()
   }
 }
-
-/* ── Connect a WebSocket and wire event handlers ── */
 
 type SocketConnection = {
   ws: WebSocket | null
@@ -69,15 +64,12 @@ async function connectWebSocket(options: {
   try {
     const token = await getToken()
     if (token) connectionUrl.searchParams.set('token', token)
-  } catch {
-    /* continue */
-  }
+  } catch {}
   if (cancelled.current) {
     connection.connecting = false
     return
   }
 
-  // Close any lingering socket before creating a new one
   safeCloseSocket(connection.ws)
   connection.ws = null
 
@@ -104,8 +96,6 @@ async function connectWebSocket(options: {
   return ws
 }
 
-/* ── Schedule reconnection with backoff ── */
-
 function scheduleReconnect(options: {
   connection: SocketConnection
   cancelled: { current: boolean }
@@ -119,8 +109,6 @@ function scheduleReconnect(options: {
     }, delay)
   }
 }
-
-/* ── Connection effect cleanup helper ── */
 
 function cleanupConnection(
   connection: SocketConnection,
@@ -137,8 +125,6 @@ function cleanupConnection(
   connection.connecting = false
   setConnected(false)
 }
-
-/* ── Main hook ── */
 
 export function useWebSocket(options: UseWebSocketOptions = {}) {
   const {
@@ -166,9 +152,7 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
   const handleSocketMessage = useEffectEvent((rawMessage: string) => {
     try {
       onEvent?.(JSON.parse(rawMessage) as WebSocketMessage)
-    } catch {
-      // Malformed events and consumer failures must not disconnect the stream.
-    }
+    } catch {}
   })
 
   const [connected, setConnected] = useState(false)

@@ -19,7 +19,6 @@ export function sameGridTiles(expected: readonly GridTile[], actual: readonly Gr
   )
 }
 
-/** Use one visible row, left to right. Never merge partial tiles from the following row. */
 export function gridRow(
   tiles: readonly GridTile[],
   viewport: { width: number; height: number },
@@ -58,7 +57,6 @@ export function gridCrop(
   return { x, y, width: right - x, height: bottom - y }
 }
 
-/** Number the image in memory, leaving the browser DOM untouched. */
 export async function numberGridScreenshot(
   screenshot: Buffer,
   tiles: readonly GridTile[],
@@ -79,7 +77,6 @@ export async function numberGridScreenshot(
   if (fullViewport)
     frame.extract({ left: crop.x, top: crop.y, width: crop.width, height: crop.height })
   const numbered = frame.composite([{ input: overlay }])
-  // Sharp resizes before compositing. Keep the labels in source coordinates.
   if (crop.width <= 1280) {
     const jpeg = await numbered.clone().jpeg({ quality: 65 }).toBuffer()
     if (jpeg.length <= MAX_GRID_IMAGE_BYTES) return jpeg
@@ -93,7 +90,6 @@ export async function numberGridScreenshot(
   throw new Error('Post grid screenshot exceeds the image size budget')
 }
 
-/** Bind numbered pixels to exact post URLs without a browser-side crop or DOM labels. */
 export async function captureGridScreenshot(
   page: Page,
   tiles: readonly GridTile[],

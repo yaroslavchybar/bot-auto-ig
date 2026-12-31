@@ -76,8 +76,6 @@ export function ScraperPage() {
   )
 }
 
-/* ── Toolbar: mobile tabs and filters for the selected tab ── */
-
 function ScraperToolbar({
   tab,
   onTabChange,
@@ -89,7 +87,6 @@ function ScraperToolbar({
   const listOpen = tab === 'sources' && new URLSearchParams(search).get('listId')
   const showFiltersRow = (tab === 'sources' && !listOpen) || tab === 'accounts' || tab === 'saved'
   const sourceOverview = tab === 'sources' && !listOpen
-  // Desktop: Sources and Scrapers controls share the app header. Mobile: they stay below the tabs.
   const headerSlot = useHeaderToolbarSlot('scraper-header-slot', tab === 'accounts' ? 800 : 360)
   const filtersInHeader = Boolean(headerSlot) && (sourceOverview || tab === 'accounts')
   const action =
@@ -114,7 +111,6 @@ function ScraperToolbar({
             headerSlot,
           )
         : null}
-      {/* Header tabs live in the app header on desktop; show a local switch on mobile. */}
       <div className="flex items-center gap-1 rounded-full button-toolbar-group p-1 md:hidden">
         {SCRAPER_TABS.map((t) => (
           <button
@@ -174,8 +170,6 @@ function NewListButton() {
   )
 }
 
-/* Filter state shared between the toolbar (top) and the active view (content). */
-
 type FilterStore = {
   accountsQuery: string
   setAccountsQuery: (v: string) => void
@@ -201,7 +195,6 @@ function useFilters() {
   return ctx
 }
 
-// Single provider wraps toolbar + content so toolbar inputs edit the active view's filters.
 function FilterProvider({ children }: { children: React.ReactNode }) {
   const [accountsQuery, setAccountsQuery] = useState('')
   const [accountsStatus, setAccountsStatus] = useState('all')
@@ -598,8 +591,6 @@ function AccountCard({ account, now }: { account: Account; now: number }) {
   )
 }
 
-/* ── Leads view ── */
-
 function useDebouncedSearch(value: string) {
   const [settled, setSettled] = useState(value)
   useEffect(() => {
@@ -628,7 +619,6 @@ function SavedView() {
     },
   } }) as { leads: FunctionReturnType<typeof api.leads.listPage> | Error | undefined }
   if (result instanceof Error) {
-    // Match Convex's pagination recovery without retaining every previously loaded page.
     const invalidCursor = result.message.includes('InvalidCursor') ||
       (result instanceof ConvexError && typeof result.data === 'object' &&
         result.data?.isConvexSystemError === true && result.data?.paginationError === 'InvalidCursor')
@@ -636,7 +626,6 @@ function SavedView() {
     pagination.reset()
   }
   const data = result instanceof Error ? undefined : result
-  // A restored range may report itself exhausted while later server ranges still exist.
   const continuation = pagination.endCursor ?? data?.continueCursor
   const hasServerNext = data !== undefined && (pagination.endCursor !== undefined || !data.isDone)
   const skipping = !searchPending && data !== undefined && data.page.length === 0 && hasServerNext
@@ -647,7 +636,6 @@ function SavedView() {
     }
   }, [skipping, continuation, data, pagination])
   const loading = searchPending || data === undefined || skipping
-  // Live Convex ranges can grow. Visit their remaining rows before advancing the server cursor.
   const nextOffset = pagination.offset + 100
   const hasOverflow = data !== undefined && nextOffset < data.page.length
 
@@ -674,15 +662,11 @@ function SavedView() {
   )
 }
 
-/* ── Sources tab: lists overview, or one list's detail when listId is set ── */
-
 function SourcesTab() {
   const { search } = useLocation()
   const listId = new URLSearchParams(search).get('listId')
   return listId ? <ScrapeSourcesView /> : <ListsTable />
 }
-
-/* ── Lists overview table ── */
 
 type LeadList = { _id: Id<'leadLists'>; name: string; createdAt: number }
 

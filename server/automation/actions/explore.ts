@@ -6,7 +6,6 @@ import { assertInstagramReady } from './instagram-state.js'
 import { BrowseSession } from './session.js'
 import { random } from './shared.js'
 
-/** Open Instagram's Search screen, type into its field, and submit through the keyboard. */
 export async function searchExplore(page: Page, query: string, session: BrowseSession): Promise<boolean> {
   session.check()
   if (!query.trim()) return false
@@ -23,7 +22,6 @@ export async function searchExplore(page: Page, query: string, session: BrowseSe
   return true
 }
 
-/** The current desktop UI exposes topic post grids through its hashtag suggestions. */
 export async function openTopicResults(page: Page, topic: string, session: BrowseSession): Promise<boolean> {
   const tag = topic.replace(/[^\p{L}\p{N}_]/gu, '').toLowerCase()
   if (!tag || !await searchExplore(page, `#${tag}`, session)) return false
@@ -39,7 +37,6 @@ export async function openTopicResults(page: Page, topic: string, session: Brows
   const exact = `/explore/tags/${encodeURIComponent(tag)}/`
   const href = candidates.includes(exact) ? exact : candidates[0]
   if (!href) return false
-  // Native suggestions may add an emoji or a suffix. Classify the actual posts before engaging.
   const result = page.locator(`main a[href=${JSON.stringify(href)}]`).filter({ visible: true }).first()
   await clickAction(result, session.timeout(5000))
   await page.locator('main a[href*="/p/"], main a[href*="/reel/"]').first()
@@ -48,7 +45,6 @@ export async function openTopicResults(page: Page, topic: string, session: Brows
   return true
 }
 
-/** Click only the requested username's result; similarly named accounts never qualify. */
 export async function openProfileThroughSearch(page: Page, username: string, session: BrowseSession): Promise<boolean> {
   username = username.toLowerCase()
   if (!/^[\w.]{1,30}$/.test(username)) return false

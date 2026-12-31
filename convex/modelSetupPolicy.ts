@@ -7,12 +7,10 @@ export async function modelRoutine(ctx: QueryCtx, modelId: Id<'models'>) {
     .find(row => row.routine && row.modelIds?.includes(modelId))?.routine
 }
 
-/** Outreach needs three confirmed posts, independently of the publishing target. */
 export function recordedPostsReady(sourceIds: string[], dates: string[]) {
   return sourceIds.length >= OUTREACH_MIN_POSTS && sourceIds.length === dates.length
 }
 
-/** A changed range assigns new targets only to unfinished accounts, keeping their posts. */
 export async function updateWarmupPostTargets(ctx: MutationCtx, modelId: Id<'models'>, policy: RoutinePolicy) {
   const states = await ctx.db.query('modelSetupStates')
     .withIndex('by_model', q => q.eq('modelId', modelId)).collect()

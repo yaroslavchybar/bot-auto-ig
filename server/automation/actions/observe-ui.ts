@@ -11,10 +11,6 @@ const navigation = new Set(['goto', 'reload', 'goBack', 'goForward'])
 const locatorFactories = new Set(['locator', 'getByRole', 'getByText', 'getByLabel', 'getByPlaceholder', 'getByTestId',
   'getByAltText', 'getByTitle', 'first', 'last', 'nth', 'filter', 'and', 'or', 'describe', 'owner'])
 
-/** Observe public Playwright calls at the automation boundary, preserving Cloak's receivers and input options.
- * Probes returning false/zero stay quiet; only rejected calls emit a diagnostic. Never record input arguments.
- * Page/frame/input objects keep their identity for desktop input and navigation listeners; restore at lease end.
- */
 export function observeAutomationUi(page: Page, stopped: () => boolean): () => void {
   const proxies = new WeakMap<object, object>()
   const originals = new WeakMap<object, object>()
@@ -37,7 +33,6 @@ export function observeAutomationUi(page: Page, stopped: () => boolean): () => v
         if (methods.has(property)) return methods.get(property)
         const method = String(property)
         const call = (...args: unknown[]) => {
-          // Scoped/composed locators must reach Playwright as their original instances.
           const originalArgs = args.map(unwrap)
           if (method === 'filter' || method === 'locator') {
             const index = method === 'filter' ? 0 : 1
@@ -65,7 +60,7 @@ export function observeAutomationUi(page: Page, stopped: () => boolean): () => v
             stage: context?.stage || phase, phase, startedAt, timeoutMs: typeof timeout === 'number' ? timeout : undefined,
             remainingMs: context?.session && Number.isFinite(context.session.end) ? Math.max(0, context.session.end - startedAt) : undefined,
             status: 'started' }
-          try { lastAction.pagePath = new URL(page.url()).pathname } catch { /* Page may be gone. */ }
+          try { lastAction.pagePath = new URL(page.url()).pathname } catch {}
           addLogContext({ lastUiAction: lastAction })
           return (async () => {
             try { const result = await invoke(); lastAction.status = 'success'; return result }

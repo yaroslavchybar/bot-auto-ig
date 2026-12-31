@@ -42,7 +42,6 @@ async fn periodic_content_recovery_retries_deletions_without_scanning_accounts()
     tokio::fs::create_dir_all(pending.parent().unwrap())
         .await
         .unwrap();
-    // A file where the item directory belongs makes the first cleanup fail.
     tokio::fs::write(&pending, b"blocked cleanup")
         .await
         .unwrap();
@@ -94,12 +93,10 @@ async fn periodic_content_recovery_retries_deletions_without_scanning_accounts()
     assert_eq!(manifest[0]["pendingDeletion"], true);
 
     tokio::fs::remove_file(&pending).await.unwrap();
-    // Finish the first HTTP exchange before jumping past its request timeout.
     tokio::select! {
         result = &mut periodic => panic!("Recovery stopped: {result:?}"),
         _ = tokio::time::sleep(Duration::from_millis(100)) => {}
     }
-    // Advance to the next scheduled tick without waiting fifteen real minutes.
     tokio::time::pause();
     tokio::time::advance(Duration::from_secs(900)).await;
     tokio::time::resume();

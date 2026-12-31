@@ -2,11 +2,6 @@ import type { HttpRouter } from 'convex/server';
 import { httpAction, type ActionCtx } from '../_generated/server';
 import { startRequestLog, addRequestContext } from '../../server/shared/httpLogging';
 
-// ═══════════════════════════════════════════════════════════════════
-// HTTP Error Classes
-// ═══════════════════════════════════════════════════════════════════
-
-/** Base error for HTTP actions with a status code. */
 export class HttpError extends Error {
   readonly statusCode: number;
   constructor(
@@ -19,17 +14,12 @@ export class HttpError extends Error {
   }
 }
 
-/** 400 Bad Request — invalid input or missing required fields. */
 export class ValidationError extends HttpError {
   constructor(message: string) {
     super(message, 400);
     this.name = 'ValidationError';
   }
 }
-
-// ═══════════════════════════════════════════════════════════════════
-// Error Categorization
-// ═══════════════════════════════════════════════════════════════════
 
 function categorizeError(err: unknown): { message: string; status: number } {
   if (err instanceof HttpError) return { message: err.message, status: err.statusCode };
@@ -41,16 +31,8 @@ function categorizeError(err: unknown): { message: string; status: number } {
   return { message: err instanceof Error ? err.message : 'Internal error', status: 500 };
 }
 
-// ═══════════════════════════════════════════════════════════════════
-// Handler Wrapper
-// ═══════════════════════════════════════════════════════════════════
-
 type HandlerFn = (ctx: ActionCtx, request: Request) => Promise<Response>;
 
-/**
- * Wraps an HTTP action handler with auth check and error handling.
- * Replaces inline try/catch + requireAuth boilerplate.
- */
 export function withErrorHandling(handler: HandlerFn) {
   return httpAction(async (ctx, request) => {
     const log = startRequestLog(request);
@@ -70,10 +52,6 @@ export function withErrorHandling(handler: HandlerFn) {
     }
   });
 }
-
-// ═══════════════════════════════════════════════════════════════════
-// Response & Auth Helpers
-// ═══════════════════════════════════════════════════════════════════
 
 export const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -145,7 +123,6 @@ export const corsPreflightHandler = httpAction(async () => {
   });
 });
 
-/** Register OPTIONS preflight handlers for an array of paths. */
 export function registerPreflight(http: HttpRouter, paths: string[]): void {
   for (const path of paths) {
     http.route({ path, method: 'OPTIONS', handler: corsPreflightHandler });

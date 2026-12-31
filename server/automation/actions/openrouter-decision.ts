@@ -24,7 +24,6 @@ export class DecisionRefusedError extends Error {
   }
 }
 
-/** Inspect JPEG headers without decoding, persisting, or logging the image. */
 function imageDetails(bytes: Buffer) {
   const jpeg = bytes.length >= 4 && bytes.readUInt16BE(0) === 0xffd8
   let width: number | undefined, height: number | undefined
@@ -68,7 +67,6 @@ function retryDelay(value: string | null): number {
   return Number.isFinite(requested) ? Math.max(backoff, requested) : backoff
 }
 
-/** At most two attempts share one deadline and one event; never retry refusals or invalid answers. */
 export async function requestOpenRouterDecision(input: Request): Promise<unknown> {
   const timeoutMs = Math.max(1, Math.ceil(input.timeout))
   const parent = currentLogScope()
@@ -94,7 +92,6 @@ export async function requestOpenRouterDecision(input: Request): Promise<unknown
       const failures: Record<string, unknown>[] = []
       let previousFields: string[] = []
       for (let attempt = 1; attempt <= 2; attempt++) {
-        // Keep the final fields about the current attempt; prior failures stay in retryFailures.
         const fields: Record<string, unknown> = { attemptCount: attempt, retryCount: attempt - 1, stage: 'request' }
         const annotate = (values: Record<string, unknown>) => Object.assign(fields, values)
         const remaining = Math.floor(deadline - performance.now())
@@ -143,9 +140,7 @@ export async function requestOpenRouterDecision(input: Request): Promise<unknown
           if (typeof raw === 'string') {
             try {
               raw = JSON.parse(raw)
-            } catch {
-              /* Plain provider message. */
-            }
+            } catch {}
           }
           const upstream = object(raw),
             upstreamError = object(upstream.error)

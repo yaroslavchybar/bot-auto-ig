@@ -127,7 +127,6 @@ test.each([0, 0.999])('daily growth is saved once and applies next day (random=%
   expect(allowance).toBeLessThanOrEqual(2 + increase);
   await reserveFollow(t, args);
   expect(await read()).toMatchObject({ outreachAllowanceToday: allowance, outreachUsedToday: 1 });
-  // An unsuccessful day does not increase the limit, even across missed days.
   vi.setSystemTime(new Date('2026-09-25T10:00:00Z'));
   await t.run(ctx => ctx.db.patch(automation._id, { routine: { ...automation.routine!, maxDms: 3 } }));
   await reserveFollow(t, args);
@@ -261,7 +260,6 @@ test('confirmed follows grow the outreach allowance by a random daily increment'
   expect(state.outreachIncrease).toBeLessThanOrEqual(4);
 });
 
-// Create a previously followed recipient for delivery-specific regression cases.
 async function authorizeDm(t: ReturnType<typeof createConvexTest>, args: { automationId: Id<'automations'>; profileId: Id<'profiles'> }, claim: { leadId: Id<'leads'>; date: string }) {
   await t.mutation(internal.routines.recordFollow, { profileId: args.profileId, leadId: claim.leadId, followed: true });
   await t.run(ctx => ctx.db.patch(claim.leadId, { followDate: Date.now() - 86_400_000 }));
@@ -294,9 +292,7 @@ async function setup(randomizeQuota = false) {
   const args = { automationId: automation._id, profileId: profile._id };
   await t.run(ctx => putWarmup(ctx, { profileId: profile._id, day: 8, date: dayKey(), runsToday: 1,
     todayMinutes: 30, minutesUsedToday: 0, }));
-  // These fixtures represent accounts already classified by the scraper.
   await t.run(async ctx => {
-    // Most cases exercise a previously selected two-follow day, independently of randomization.
     if (!randomizeQuota) await ctx.db.insert('accountProgress', {
       profileId: profile._id,  activeDays: 0, outreachUsedToday: 0,
       outreachAllowanceToday: 2, outreachQuotaDate: dayKey(), followedToday: 0,
@@ -565,7 +561,6 @@ test("one automation owns each model; moving a profile changes its automation", 
   await t.mutation(api.automations.mutations.setActive, {
     id: second._id,
     isActive: true, });
-  // Single-list invariant: this moves the profile, it never copies.
   await t.mutation(api.profiles.mutations.bulkAddToModel, {
     profileIds: [profile._id],
     modelId: secondList._id, });
@@ -643,7 +638,6 @@ test.each([
     vi.setSystemTime(new Date('2026-10-10T10:00:00Z'));
     const { t, args, profile, loggedIn } = await setup();
     await loggedIn();
-    // A failed browser open must not reuse an expired rest deadline or yesterday's budget.
     await t.run(ctx => putWarmup(ctx, {
       profileId: profile._id, day: 16, date: '2026-10-08', runsToday: 3,
       todayMinutes: 25, minutesUsedToday: 25, nextRunAt: Date.now() - 60_000, }));
@@ -901,7 +895,6 @@ test.each([
   expect((await t.query(api.routines.accounts, { automationId: args.automationId }))[0].allowance > 0).toBe(follows);
   expect(!!await t.mutation(internal.routines.reserve, args)).toBe(follows);
   expect(await t.mutation(internal.routines.beginFollow, { ...args, leadId: unfinished.leadId, date: dayKey() })).toBe(follows);
-  // Follow-back analytics still scan notifications while DM delivery is disabled.
   expect(await t.query(internal.routines.notifications, args)).toMatchObject({ date: dayKey() });
   expect(await t.mutation(internal.routines.recordNotifications, { ...args, date: dayKey(), events: [{ username: followed.username, kind: 'follow' }] })).toBe(true);
   expect((await t.query(internal.routines.dmTasks, args)).length).toBe(dms ? 1 : 0);
@@ -1041,7 +1034,6 @@ test('outreach ramp starts small independently of stale daily claims', async () 
   expect(state.outreachAllowanceToday).toBe(target.target);
 });
 
-// Existing follow/DM tests include the now-required browser-screening approval step.
 const SCREENED_MODEL = 'liquid/d1-ultra';
 async function reserveFollow(
   t: ReturnType<typeof createConvexTest>,
@@ -1089,7 +1081,6 @@ test.each(['male', 'female', 'business'] as const)(
       category,
       confidence: 0.4,
       model: SCREENED_MODEL,
-      // A male screening always carries the second pass result.
       ...(category === 'male' ? { englishTextCheckPassed: true } : {}), }
     expect(await t.mutation(internal.leadScreening.finish, completion)).toBe(true)
     expect(await t.mutation(internal.leadScreening.finish, completion)).toBe(false)

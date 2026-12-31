@@ -21,7 +21,6 @@ export function addActivity(
   }
 }
 
-/** Called inside the successful action's transaction, after its existing retry guard. */
 export async function recordActivity(
   ctx: MutationCtx,
   date: string,

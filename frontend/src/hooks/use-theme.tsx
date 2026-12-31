@@ -49,9 +49,7 @@ function persistTheme(theme: ThemePreference) {
   if (typeof window === 'undefined') return
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, theme)
-  } catch {
-    // Ignore storage failures and keep the in-memory theme.
-  }
+  } catch {}
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {

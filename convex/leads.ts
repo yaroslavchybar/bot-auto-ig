@@ -8,7 +8,6 @@ export const lists = query({
   args: {},
   handler: (ctx) => ctx.db.query("leadLists").collect(),
 });
-/** Detail screens read one list rather than subscribing to every list. */
 export const getList = query({
   args: { listId: v.string() },
   handler: async (ctx, { listId }) => {
@@ -45,8 +44,6 @@ export const listPage = query({
     const base = classification
       ? ctx.db.query('leads').withIndex('by_classification', q => q.eq('classification', classification)).order('desc')
       : ctx.db.query('leads').order('desc');
-    // Scan a bounded page even when list/search filters are sparse. The UI
-    // advances through empty pages until it finds a match or reaches the end.
     const batch = await base.paginate({
       ...paginationOpts,
       numItems: queryText ? Math.min(500, Math.max(100, paginationOpts.numItems)) : paginationOpts.numItems,
@@ -75,7 +72,6 @@ export const createList = mutation({
     return listId;
   },
 });
-/** Initialize existing lists once; normal summaries never scan their memberships. */
 export const ensureCount = mutation({
   args: { listId: v.id('leadLists') },
   handler: async (ctx, { listId }) => {
@@ -129,7 +125,6 @@ export const deleteList = internalMutation({
   },
 });
 
-/** Delete only this list's memberships in bounded batches. */
 export const cleanupDeletedList = internalMutation({
   args: { listId: v.id('leadLists') },
   handler: async (ctx, { listId }) => {

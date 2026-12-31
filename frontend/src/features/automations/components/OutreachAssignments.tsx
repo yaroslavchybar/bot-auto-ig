@@ -13,13 +13,11 @@ import { cn } from '@/lib/utils'
 import type { Id } from '../../../../../convex/_generated/dataModel'
 import type { OutreachAssignment } from '../../../../../convex/routinePolicy'
 
-// Who receives a scraped list's DMs. Each option sets the route's allProfiles flag.
 const audiences = [
   { allProfiles: true, label: 'All profiles' },
   { allProfiles: false, label: 'Choose profiles' },
 ] as const
 
-// Selects the automation's scraped list, participating profiles, and message.
 export function OutreachAssignments({
   assignment: route,
   lists,

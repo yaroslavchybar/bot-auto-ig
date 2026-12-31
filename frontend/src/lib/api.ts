@@ -1,7 +1,6 @@
 import { env } from '@/lib/env'
 import { addApiBreadcrumb } from '@/lib/sentry'
 
-// Token getter function - set by useAuthenticatedFetch hook
 let tokenGetter: (() => Promise<string | null>) | null = null
 
 export function setTokenGetter(getter: () => Promise<string | null>) {
@@ -34,7 +33,6 @@ export function apiFetch<T>(path: string, options: ApiFetchOptions = {}): Promis
   return apiRequest(path, options, 'application/json', (response) => response.json() as Promise<T>)
 }
 
-// Binary responses use the same authentication, cancellation and retry handling.
 export function apiFetchBlob(path: string, options: ApiFetchOptions = {}): Promise<Blob> {
   return apiRequest(path, options, '*/*', (response) => response.blob())
 }
@@ -62,7 +60,6 @@ function getDefaultRetryAttempts(method?: string) {
     : NO_RETRY_ATTEMPTS
 }
 
-/** Single (non-retried) fetch — used internally by apiFetch's retry loop. */
 async function apiFetchOnce<T>(
   path: string,
   options: ApiFetchOptions,
@@ -84,7 +81,6 @@ async function apiFetchOnce<T>(
       Accept: accept,
     }
 
-    // Add auth token if available
     if (tokenGetter) {
       try {
         const token = await waitForToken(tokenGetter(), signal)
@@ -93,7 +89,6 @@ async function apiFetchOnce<T>(
         }
       } catch {
         signal.throwIfAborted()
-        // Continue without token
       }
     }
 
@@ -115,9 +110,7 @@ async function apiFetchOnce<T>(
         const body = JSON.parse(text)
         const detail = body?.error?.message ?? body?.message ?? body?.error
         if (typeof detail === 'string' && detail.trim()) message = detail
-      } catch {
-        // Non-JSON errors, such as proxy failures, already contain readable text.
-      }
+      } catch {}
       throw new ApiError(message, resp.status)
     }
 
@@ -128,7 +121,6 @@ async function apiFetchOnce<T>(
   }
 }
 
-// An aborted request must also stop waiting for authentication.
 function waitForToken(promise: Promise<string | null>, signal: AbortSignal): Promise<string | null> {
   signal.throwIfAborted()
   return new Promise((resolve, reject) => {
@@ -138,7 +130,6 @@ function waitForToken(promise: Promise<string | null>, signal: AbortSignal): Pro
   })
 }
 
-// Custom error class to preserve HTTP status
 export class ApiError extends Error {
   status: number
   constructor(message: string, status: number) {
@@ -148,19 +139,14 @@ export class ApiError extends Error {
   }
 }
 
-// --- Retry logic ---
-
-/** HTTP status codes that are safe to retry (transient server errors + rate limit). */
 const RETRYABLE_STATUSES = [429, 500, 502, 503, 504]
 const MAX_RETRY_DELAY_MS = 10000
 const BASE_DELAY_MS = 1000
 
-/** Return true when an error represents a transient failure worth retrying. */
 export function isRetryableError(error: unknown): boolean {
   if (error instanceof ApiError) {
     return RETRYABLE_STATUSES.includes(error.status)
   }
-  // Network-level failures (no HTTP response received)
   if (error instanceof TypeError && error.message.includes('fetch')) {
     return true
   }
@@ -169,21 +155,9 @@ export function isRetryableError(error: unknown): boolean {
 
 export type RetryOptions = {
   maxRetries?: number
-  /** Called before each retry attempt with the 1-based attempt number and delay. */
   onRetry?: (attempt: number, delayMs: number, error: Error) => void
 }
 
-/**
- * Retry wrapper with exponential backoff + jitter for transient failures.
- *
- * Retries on:
- *  - Network errors (TypeError from fetch)
- *  - HTTP 429, 500, 502, 503, 504
- *
- * Does NOT retry:
- *  - Client errors 4xx (except 429)
- *  - Abort errors (user-initiated or timeout cancellation)
- */
 export async function withRetry<T>(
   fn: () => Promise<T>,
   opts: RetryOptions = {},

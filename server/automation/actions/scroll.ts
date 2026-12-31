@@ -5,7 +5,6 @@ import { BrowseSession } from './session.js'
 type ScrollBounds = { top: number; bottom: number; left: number; right: number }
 type ScrollTarget = Pick<Locator, 'boundingBox'> & { evaluate: (fn: (node: Element) => ScrollBounds) => Promise<ScrollBounds> }
 
-/** Skip rejected content with a shorter eased wheel glide and a brief render settle. */
 export async function quickScroll(page: Page, total: number, session: BrowseSession): Promise<void> {
   await smoothScroll(page, total, session, () => false, 200)
   await session.wait(50)
@@ -15,7 +14,6 @@ function scrollBounds(node: Element): ScrollBounds {
   const view = node.ownerDocument.defaultView!
   let parent = node.parentElement
   while (parent) {
-    // The document scrollport stays at the viewport; its element box moves above it.
     if (parent === node.ownerDocument.scrollingElement) break
     const style = view.getComputedStyle(parent)
     if (/(auto|scroll)/.test(style.overflowY) && parent.scrollHeight > parent.clientHeight) {
@@ -28,9 +26,6 @@ function scrollBounds(node: Element): ScrollBounds {
   return { top: 0, bottom: view.innerHeight, left: 0, right: view.innerWidth }
 }
 
-// Smooth, trackpad-like scroll using only real wheel events (never JS).
-// Emits many tiny deltas on a ~60Hz cadence with an ease-in-out velocity
-// profile, so the page glides instead of jumping in chunks.
 export async function smoothScroll(page: Page, total: number, session = new BrowseSession(), done: () => boolean = () => false,
   durationMs?: number): Promise<void> {
   const sleep = session.wait
@@ -45,7 +40,6 @@ export async function smoothScroll(page: Page, total: number, session = new Brow
     session.check()
     if (done()) return
     const t = (i + 1) / frames
-    // ease-in-out: slow start, fast middle, gentle settle.
     const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
     const delta = Math.min(dist - emitted, i === frames - 1 ? dist - emitted : Math.max(
       0, Math.round((eased * dist - emitted) * random(0.7, 1.3)),
@@ -57,8 +51,6 @@ export async function smoothScroll(page: Page, total: number, session = new Brow
   }
 }
 
-// Settle the post to 90-100% on screen with wheel input only.
-// Posts taller than the viewport align to the top edge instead.
 export async function alignPostOnScreen(page: Page, target: Locator, session = new BrowseSession()): Promise<void> {
   const sleep = session.wait
   session.check()
@@ -81,8 +73,6 @@ export async function alignPostOnScreen(page: Page, target: Locator, session = n
   }
 }
 
-// Bring an element into view with eased wheel glides (never Playwright's
-// instant jump-scroll), so it can be clicked where it actually is.
 export async function revealForClick(page: Page, el: ScrollTarget, session = new BrowseSession()): Promise<boolean> {
   const sleep = session.wait
   session.check()
@@ -90,13 +80,11 @@ export async function revealForClick(page: Page, el: ScrollTarget, session = new
   for (let i = 0; i < 12; i++) {
     const box = await el.boundingBox().catch(() => null)
     if (!box) return false
-    // Use the nearest scrollable ancestor so overlays scroll instead of the page behind them.
     const bounds = await el.evaluate(scrollBounds)
     const top = bounds.top, bottom = Math.min(bounds.bottom, vp.height)
     if (bottom <= top || bounds.right <= bounds.left) return false
     if (box.x + box.width / 2 <= bounds.left || box.x + box.width / 2 >= bounds.right) return false
     const centerY = box.y + box.height / 2
-    // Oversized targets cannot fit fully; reveal their interaction point instead.
     if (box.height <= bottom - top
       ? box.y >= top && box.y + box.height <= bottom
       : centerY > top && centerY < bottom) return true
@@ -120,11 +108,8 @@ export async function scrollModal(page: Page, dialog: Locator, ticks = 3, sessio
       box.y + Math.min(box.height * 0.5, 400),
     )
     for (let i = 0; i < ticks; i++) {
-      // Same eased wheel glide as the feed; goes to the dialog under cursor.
       await smoothScroll(page, random(250, 500), session)
       await sleep(random(400, 900))
     }
-  } catch {
-    // Modal may have closed mid-scroll; safe to ignore.
-  }
+  } catch {}
 }

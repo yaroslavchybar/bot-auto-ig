@@ -5,7 +5,6 @@ import type { HumanConfig } from 'cloakbrowser/human'
 import { BrowseSession } from './session.js'
 import { reportUiFailure, withUiDiagnosticContext, type UiDiagnosticContext } from './ui-diagnostics.js'
 
-/** Pin identity with a temporary marker; only locator input can disambiguate shared boxes in Cloak. */
 export async function actionLocator(target: Locator, timeout = 10_000, context: UiDiagnosticContext = {}): Promise<Pick<Locator, 'click' | 'dblclick' | 'fill' | 'hover'> & Pick<ElementHandle, 'dispose'>> {
   context = { ...context, target }
   const startedAt = Date.now()
@@ -49,7 +48,6 @@ export async function actionLocator(target: Locator, timeout = 10_000, context: 
     }
     finally { await dispose() }
   }
-  // Fully visible targets need no extra centering.
   const humanOptions: { human_config: Partial<HumanConfig> } = { human_config: { scroll_target_zone: [0, 1] } }
   const deadlineFor = (actionTimeout = timeout) => Math.min(selectionDeadline,
     actionTimeout > 0 ? Date.now() + actionTimeout : Infinity)
@@ -59,8 +57,6 @@ export async function actionLocator(target: Locator, timeout = 10_000, context: 
     return Number.isFinite(remaining) ? remaining : 0
   }
   const click = (method: 'click' | 'dblclick', options?: Parameters<Locator['click']>[0]) => run(method, async () => {
-    // A caller may pass its remaining session time after selection. Cap that
-    // fresh action budget at the original deadline without subtracting selection twice.
     const deadline = deadlineFor(options?.timeout)
     if (deadline <= Date.now()) throw new errors.TimeoutError('Click timed out while selecting its target')
     await anchored[method]({ ...humanOptions, ...options, timeout: remainingTimeout(deadline) })
@@ -80,12 +76,10 @@ export async function actionLocator(target: Locator, timeout = 10_000, context: 
   }
 }
 
-/** Include selection and cursor movement in the caller's click timeout. */
 export async function clickAction(target: Locator, timeout = 10_000, context: UiDiagnosticContext = {}): Promise<void> {
   await (await actionLocator(target, timeout, { action: 'click', ...context })).click({ timeout })
 }
 
-/** Recheck cancellation after waiting for the target and before starting Cloak's input action. */
 export async function clickLiveAction(_page: Page, target: Locator, session: BrowseSession, maxTimeout = 5000, context: UiDiagnosticContext = {}): Promise<void> {
   const timeout = session.timeout(maxTimeout)
   const options = { timeout, human_config: { scroll_target_zone: [0, 1], mouse_overshoot_chance: 0 } }

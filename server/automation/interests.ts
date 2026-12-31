@@ -5,7 +5,6 @@ import { MAX_INTEREST_LABEL, MAX_INTEREST_DESCRIPTION } from '../shared/interest
 
 export const INTEREST_MODEL = 'openai/gpt-6-luna'
 
-/** Turn one user tag into content criteria, without expanding it into unrelated interests. */
 export async function rewriteInterest(
   label: string,
   options: { key?: string; fetcher?: typeof fetch; signal?: AbortSignal } = {},

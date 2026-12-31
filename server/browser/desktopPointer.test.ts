@@ -42,7 +42,6 @@ test('the real Cloak engine sends explicit and humanized moves through the deskt
     context.newCDPSession = async () => Object.assign(new EventEmitter(), {
       send: async () => ({ cssLayoutViewport: { clientWidth: 800, clientHeight: 600 } }), detach: async () => {},
     })
-    // A persistent context may already have humanized its restored page.
     patchPage(restored, resolveConfig('careful'))
     const close = await installDesktopPointer(context, { vncPort: 6081, id: 'lease-1' })
     try {

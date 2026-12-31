@@ -5,7 +5,6 @@ export function stripScheme(value: string): string {
   return raw.replace(/^[a-z][a-z\d+.-]*:\/\//i, '')
 }
 
-// Never fall back to raw input: even malformed values can contain passwords.
 export function maskProxyForDisplay(value: string): string {
   try {
     const parsed = parseProxy(value)

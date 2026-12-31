@@ -30,7 +30,6 @@
     overflow-x: hidden;
   }
 
-  /* Contain scrolling at the document, while nested table wrappers can pass gestures to their list. */
   html:has([data-app-shell]),
   body:has([data-app-shell]),
   #root:has([data-app-shell]) {
@@ -66,7 +65,6 @@
   }
 }
 
-/* Native rules also cover third-party motion before JavaScript runs. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

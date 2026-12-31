@@ -11,7 +11,6 @@ import { registerIgAccountRoutes } from './httpRoutes/igAccounts';
 
 const http = httpRouter();
 
-// Register all domain route groups
 registerProfileRoutes(http);
 registerModelRoutes(http);
 registerAutomationRoutes(http);

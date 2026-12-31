@@ -1,11 +1,3 @@
-/**
- * Custom error classes for structured worker command errors.
- *
- * AppError is the base class; throw typed subclasses from route handlers
- * and let the worker transport translate them into consistent
- * JSON responses: { success: false, error: { code, message } }.
- */
-
 export class AppError extends Error {
   public readonly statusCode: number
   public readonly code: string
@@ -15,7 +7,6 @@ export class AppError extends Error {
     this.name = this.constructor.name
     this.statusCode = statusCode
     this.code = code
-    // Ensure the prototype chain is set correctly for instanceof checks
     Object.setPrototypeOf(this, new.target.prototype)
   }
 }

@@ -29,7 +29,6 @@ export function profileDirectory(name: string): string {
   return target
 }
 
-/** Rust claims the session before granting the lease and acknowledges release after unlocking. */
 export async function acquireProfileLock(
   name: string,
   signal: AbortSignal,

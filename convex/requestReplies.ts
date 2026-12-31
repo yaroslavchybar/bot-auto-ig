@@ -28,7 +28,6 @@ export const plan = internalQuery({
   },
 })
 
-/** Persist acceptance intent first, so losing the browser after Accept cannot lose the reply. */
 export const prepare = internalMutation({
   args: threadArgs,
   handler: async (ctx, args) => {
@@ -44,7 +43,6 @@ export const prepare = internalMutation({
   },
 })
 
-/** A request reply is independent of follows, but shares the lead's one-time Send guard. */
 export const begin = internalMutation({
   args: threadArgs,
   handler: async (ctx, args) => {

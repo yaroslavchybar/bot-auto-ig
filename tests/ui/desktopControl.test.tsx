@@ -74,7 +74,6 @@ test('manual control toggles without a new stream and a broken channel falls bac
     expect(sent).toEqual([])
     pointer('pointerdown', 522, 470)
     pointer('pointerup', 1200, 1050)
-    // happy-dom's WheelEvent lacks MouseEvent coordinates.
     video.dispatchEvent(Object.assign(new MouseEvent('wheel', { clientX: 522, clientY: 470 }),
       { deltaX: 0, deltaY: -100, deltaMode: 0 }))
     press()

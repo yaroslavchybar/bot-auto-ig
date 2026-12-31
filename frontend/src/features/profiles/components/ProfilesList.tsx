@@ -174,8 +174,6 @@ function ProfileActionsMenu({
   )
 }
 
-/* ── Mobile Card ── */
-
 function ProfileMobileCard({
   profile,
   pendingProfileIds,
@@ -222,8 +220,6 @@ function ProfileMobileCard({
   )
 }
 
-/* ── Mobile Card Tags ── */
-
 function MobileCardTags({ profile, osLabel }: { profile: Profile; osLabel: string }) {
   return (
     <div className="mt-4 space-y-3 text-xs text-muted-copy">
@@ -243,8 +239,6 @@ function MobileCardTags({ profile, osLabel }: { profile: Profile; osLabel: strin
     </div>
   )
 }
-
-/* ── Mobile Card Footer ── */
 
 function MobileCardFooter({
   profile,
@@ -289,8 +283,6 @@ function MobileCardFooter({
     </div>
   )
 }
-
-/* ── Desktop Row ── */
 
 function ProfileDesktopRow({
   profile,
@@ -440,8 +432,6 @@ function DesktopProxyCell({ profile }: { profile: Profile }) {
     </div>
   )
 }
-
-/* ── Main ProfilesList ── */
 
 export function ProfilesList({
   profiles,

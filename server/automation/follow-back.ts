@@ -5,7 +5,6 @@ import { BrowseSession } from './actions/session.js';
 import { smoothScroll } from './actions/scroll.js';
 import type { OutreachNotification } from '../shared/outreachNotifications.js';
 
-/** Only links before Instagram's event text identify actors; comment mentions are not actors. */
 export function notificationState(el: Element) {
   let panel = el.parentElement;
   while (panel && !['auto', 'scroll'].includes(getComputedStyle(panel).overflowY)) panel = panel.parentElement;
@@ -20,7 +19,6 @@ export function notificationState(el: Element) {
       if (node.nodeType !== 3) continue;
       const text = node.textContent ?? '';
       if (!text.trim() || /^\s*(?:,|and)\s*$/i.test(text)) continue;
-      // Only the event's first text counts; quoted follow text in comments is not evidence.
       const match = text.match(/^\s*(?:and\s+(?:\d+\s+)?others\s+)?started following you\./i);
       if (match) { kind = 'follow'; tail = text.slice(match[0].length); }
       break;
@@ -41,7 +39,6 @@ export function notificationState(el: Element) {
       top: Math.max(0, rect.top), bottom: Math.min(view.innerHeight, rect.bottom) } };
 }
 
-/** Read only follow-back actors from the All notifications filter. */
 export async function readOutreachNotifications(page: Page, stopped: () => boolean, since = 0,
   session = new BrowseSession(Infinity, stopped)): Promise<OutreachNotification[] | null> {
   if (stopped()) return null;
@@ -62,7 +59,6 @@ export async function readOutreachNotifications(page: Page, stopped: () => boole
             events.set(key, { ...event, ...(Number.isFinite(timeUpperBound) ? { timeUpperBound } : {}) });
         }
       }
-      // Let the filter/load settle before treating cached rows as the end of the scan.
       const old = state.rows.some(row => notificationTimeUpperBound(row.date) < since);
       const signature = `${state.height}:${events.size}:${state.rows.map(row => row.date).join('|')}`;
       stable = !state.loading && signature === previous ? stable + 1 : 0;
@@ -76,13 +72,12 @@ export async function readOutreachNotifications(page: Page, stopped: () => boole
       }
       await page.waitForTimeout(1000);
     }
-    return null; // An interrupted scan must not suppress the next attempt today.
+    return null;
   } finally {
     await closeNotifications(page, session);
   }
 }
 
-/** Use the latest possible event time for coarse Instagram dates, so boundary rows aren't lost. */
 export function notificationTimeUpperBound(text: string, now = Date.now()): number {
   const relative = text.match(/^\s*(\d+)\s*([smhdw])(?=\s|Follow|$)/i);
   if (relative) {
@@ -90,15 +85,14 @@ export function notificationTimeUpperBound(text: string, now = Date.now()): numb
     return now - Math.max(0, Number(relative[1]) - 1) * unit;
   }
   const absolute = text.match(/^\s*(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2})(?:,\s*(\d{4}))?/i);
-  if (!absolute) return Infinity; // Unknown or localized formats must not truncate the scan.
+  if (!absolute) return Infinity;
   const month = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(absolute[1].toLowerCase());
   let year = absolute[3] ? Number(absolute[3]) : new Date(now).getUTCFullYear();
   if (!absolute[3] && Date.UTC(year, month, Number(absolute[2])) > now) year--;
-  return Date.UTC(year, month, Number(absolute[2]) + 1) + 86_400_000; // Include timezone/date rounding.
+  return Date.UTC(year, month, Number(absolute[2]) + 1) + 86_400_000;
 }
 
 export async function ownUsername(page: Page) {
-  // The navigation avatar is outside main; recipient avatars live inside main.
   const navigationPath = await page.locator('a').filter({ has: page.locator('img[alt$="\'s profile picture"]') })
     .evaluateAll(links => links.find(a => !a.closest('main') && /^\/[\w.]+\/$/.test(a.getAttribute('href') ?? ''))?.getAttribute('href'));
   const username = navigationPath?.split('/')[1];

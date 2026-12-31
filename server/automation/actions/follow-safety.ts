@@ -2,7 +2,6 @@ import type { Page } from 'playwright-core'
 import { followingButton } from '../follow.js'
 import { assertInstagramReady } from './instagram-state.js'
 
-/** Follow warnings pause new follows for the day; checkpoint prompts still stop the session. */
 export async function performProfileFollow(page: Page, allowed: () => Promise<boolean>,
   click: () => Promise<void>, confirmed: () => Promise<void>, pause: (reason: string) => Promise<unknown>, timeout = 15_000): Promise<boolean> {
   const suggestions = page.getByText('Suggested for you', { exact: true }).filter({ visible: true }).first()

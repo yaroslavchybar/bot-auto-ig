@@ -60,7 +60,6 @@ test('Home navigation recovery still propagates checkpoints and lost browser con
 })
 
 test('Home feed always classifies content and never navigates to Reels', () => {
-  // Isolate module mocks so the other browser-action tests keep their real dependencies.
   execFileSync('bun', ['--eval', `
     import assert from 'node:assert/strict'
     import { mock } from 'bun:test'

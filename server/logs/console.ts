@@ -1,7 +1,6 @@
 import logger, { ingestLogEntry } from '../shared/logger.js'
 import { isBenignBrowserStderr, parseLogLine } from './parser.js'
 
-/** Capture library console output at executable startup. Pino writes directly to stdout. */
 export function captureConsole(): () => void {
   const original = { log: console.log, info: console.info, warn: console.warn, debug: console.debug, error: console.error }
   for (const method of Object.keys(original) as Array<keyof typeof original>) {

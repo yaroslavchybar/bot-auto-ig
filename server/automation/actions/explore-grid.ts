@@ -18,7 +18,6 @@ export async function readExploreTiles(page: Page): Promise<GridTile[]> {
   )
 }
 
-/** Ask independently about every numbered tile; probabilities are not mutually exclusive. */
 export async function decideExploreGrid(
   screenshot: Buffer,
   count: number,
@@ -71,7 +70,6 @@ export async function decideExploreGrid(
   return selected
 }
 
-/** Capture one row and return exact post paths, never model-generated URLs or DOM indices. */
 export async function matchExploreGrid(
   page: Page,
   tiles: readonly GridTile[],

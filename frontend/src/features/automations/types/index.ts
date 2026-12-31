@@ -15,7 +15,6 @@ export type Automation = Doc<'automations'>
 
 type DisplayStatus = AutomationStatus | 'waiting'
 
-// Enabled routines wait between browser sessions; a terminal status belongs to the previous run.
 export function getAutomationDisplayStatus(automation: Automation): DisplayStatus | undefined {
   if (
     automation.routine &&

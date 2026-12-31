@@ -376,7 +376,6 @@ impl Processes {
         let status_owner = owner.clone();
         let status_id = id.to_owned();
         let (finish_status_updates, mut finish_updates) = oneshot::channel();
-        // Keep only the latest status while a Convex write is in flight.
         let status_writer = tokio::spawn(async move {
             loop {
                 tokio::select! {
@@ -406,7 +405,6 @@ impl Processes {
         let (ready, input_ready) = oneshot::channel();
         tokio::spawn(async move {
             let started = std::time::Instant::now();
-            // The controller owns cleanup before the first cancellable stdin write.
             let input_written = match input {
                 Some(input) => tokio::time::timeout(
                     Duration::from_secs(5),
@@ -432,7 +430,6 @@ impl Processes {
             };
             #[cfg(windows)]
             drop(tree);
-            // Descendants can inherit stdout. Never hang lifecycle cleanup on their pipes.
             let mut stdout = stdout;
             let mut stderr = stderr;
             if tokio::time::timeout(Duration::from_secs(5), &mut stdout)
@@ -608,11 +605,9 @@ impl Processes {
                 let _ = self.api.events.send(data);
             }
         } else if let Ok(value) = serde_json::from_str::<Value>(text) {
-            // Bun's shared logger has already redacted its structured entries.
             if value["event"].is_string()
                 && matches!(value["level"].as_str(), Some("info" | "error"))
             {
-                // A clean process exit does not mean its profile sessions succeeded.
                 if job.automation
                     && value["event"] == "automation.session"
                     && value["outcome"] == "error"
@@ -640,7 +635,6 @@ impl Processes {
         let mut progress = job.progress.lock().await;
         progress.diagnostic_count += 1;
         if note["level"] == "error" {
-            // Keep the last error even if later stdout fills the bounded notes buffer.
             progress.diagnostic_error = Some(note.clone());
         }
         progress.diagnostics.push_back(note);
@@ -797,7 +791,6 @@ fn terminal(value: &str) -> String {
 mod terminal_tests;
 #[cfg(test)]
 mod tests;
-/// Windows closes the whole worker tree even if Bun exits before its browser children.
 #[cfg(windows)]
 struct ProcessTree(std::os::windows::io::OwnedHandle);
 #[cfg(windows)]
@@ -840,7 +833,6 @@ fn encoded(path: &str, key: &str, value: &str) -> String {
     let url = reqwest::Url::parse_with_params("http://local/", [(key, value)]).unwrap();
     format!("{path}?{}", url.query().unwrap())
 }
-/// Newly spawned processes may not expose their command line immediately. Never register an unverified PID.
 #[cfg(any(test, target_os = "linux"))]
 async fn resource_identity(
     child: &mut tokio::process::Child,

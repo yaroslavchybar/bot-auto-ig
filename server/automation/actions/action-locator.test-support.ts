@@ -1,6 +1,5 @@
 import type { Page } from 'playwright-core'
 
-/** Read-only selection handle; input stays on the fixture's locator. */
 export async function actionElementHandle(this: { waitFor: (options: { state: string; timeout: number }) => Promise<unknown> }, options: { timeout: number }) {
   await this.waitFor({ state: 'attached', timeout: options.timeout })
   const node = { isConnected: true, setAttribute: () => {}, removeAttribute: () => {} }
@@ -11,7 +10,6 @@ export async function actionElementHandle(this: { waitFor: (options: { state: st
   }
 }
 
-/** Geometry for action fixtures that start with their control fully in view. */
 export const visibleActionGeometry = {
   waitFor: async () => {},
   elementHandle: actionElementHandle,

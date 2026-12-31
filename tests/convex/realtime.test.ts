@@ -145,7 +145,6 @@ test('runtimeSnapshot stays bounded and list pages sweep every assignment', asyn
   expect(first?.profiles.length).toBe(3)
   expect(first?.truncated).toBe(false)
 
-  // Keyset page over the single list index covers the same set in one bounded read.
   const page = await t.query(internal.automations.queries.runtimeListPageInternal, {
     id: automation!._id,
     modelId: String(list!._id),
@@ -155,7 +154,6 @@ test('runtimeSnapshot stays bounded and list pages sweep every assignment', asyn
   expect(page?.nextCursor).toBe(null)
   expect(new Set(page?.profiles.map((p: any) => String(p.id))).size).toBe(3)
 
-  // Non-routine automations cannot be paired with an unrelated list.
   const classic = await seedAutomation(t, { status: 'running', isActive: true })
   const rejected = await t.query(internal.automations.queries.runtimeListPageInternal, {
     id: classic!._id,

@@ -86,7 +86,6 @@ async fn variants(
                 .into_response()
         }
     };
-    // Canonical paths also prevent a symlink inside the source bank escaping it.
     let (Ok(root), Ok(source)) = (
         tokio::fs::canonicalize(&state.root).await,
         tokio::fs::canonicalize(&source).await,

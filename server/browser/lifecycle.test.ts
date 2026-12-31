@@ -35,7 +35,6 @@ for (const scenario of ['expired waits', 'positive wait', 'shutdown', 'deadline 
             assert.throws(() => sleep(ms), error => error === shutdownSignal.reason)
           assert.deepEqual(delays, [60_000])
         } else {
-          // The clock crosses a fractional session deadline during one loop iteration.
           const reads = [1000, 1000, 1200, 1200, 1201]
           Date.now = () => reads.shift() ?? 1201
           await assert.rejects(new BrowseSession(1200.00244140625).wait(1000), SessionEnded)

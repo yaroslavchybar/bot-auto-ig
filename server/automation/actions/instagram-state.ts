@@ -8,7 +8,6 @@ import { random, type ActionLogger } from './shared.js'
 import { dismissMetaAccountPopup } from './navigation.js'
 import { withUiDiagnosticContext } from './ui-diagnostics.js'
 
-/** Check Instagram's warnings, never captions or comments with similar wording. */
 export async function assertInstagramReady(page: Page, session?: BrowseSession): Promise<void> {
   if (
     /^\/(?:challenge|checkpoint|accounts\/(?:login|suspended|disabled))(?:\/|$)/.test(
@@ -55,7 +54,6 @@ const notificationControls = (page: Page) => page.locator(
   'a:has(svg[aria-label="Notifications"]), [role="button"]:has(svg[aria-label="Notifications"])',
 ).filter({ visible: true })
 
-/** The unread dot has no accessible label; Instagram colors it with --ig-badge. */
 export async function hasUnreadNotifications(page: Page): Promise<boolean> {
   return notificationControls(page).evaluateAll(controls => controls.some(control => {
     const view = control.ownerDocument.defaultView!
@@ -71,7 +69,6 @@ export async function hasUnreadNotifications(page: Page): Promise<boolean> {
   }))
 }
 
-/** Icon labels stay stable when Instagram expands the sidebar and duplicates its link names. */
 export async function openNotifications(
   page: Page,
   session = new BrowseSession(),
@@ -90,8 +87,6 @@ export async function openNotifications(
         .locator('xpath=ancestor::*[.//svg[@aria-label="Search"]][1]')
       const humanOptions = { human_config: { scroll_target_zone: [0, 1], mouse_overshoot_chance: 0 } }
       await withUiDiagnosticContext({ action: 'notifications', stage: 'open_notifications', session, controls }, async () => {
-        // Hover expands/remounts the sidebar. Re-resolve this semantic control after movement;
-        // pinning its old DOM node would keep waiting for a control Instagram has replaced.
         await link.hover({ ...humanOptions, timeout: timeout(5_000) })
         session.check()
         if (await heading.isVisible()) return
@@ -103,14 +98,12 @@ export async function openNotifications(
       session.check()
       await assertInstagramReady(page)
       if (!isTransientDomIssue(error) && !(error instanceof errors.TimeoutError)) throw error
-      // A click may have opened the panel before the old sidebar element disappeared.
       if (await heading.isVisible()) return true
     }
   }
   return false
 }
 
-/** The notification panel has no dialog role; locate its Close from its own heading. */
 export async function closeNotifications(page: Page, session = new BrowseSession()): Promise<void> {
   const heading = notificationsHeading(page)
   if (session.stopped() || !(await heading.isVisible())) return
@@ -137,14 +130,12 @@ export async function closeNotifications(page: Page, session = new BrowseSession
       session.check()
       if (!isTemporaryUiError(retryError)) throw retryError
       await assertInstagramReady(page, session)
-      // A panel that survives Escape must be cleared before browsing underneath it.
       await page.goto(returnUrl, { waitUntil: 'domcontentloaded', timeout: session.timeout(15_000) })
       await heading.waitFor({ state: 'hidden', timeout: session.timeout(3_000) })
     }
   }
 }
 
-/** Brief notification check; no follows, replies, or notification-row clicks. */
 export async function checkNotifications(
   page: Page,
   log: ActionLogger,

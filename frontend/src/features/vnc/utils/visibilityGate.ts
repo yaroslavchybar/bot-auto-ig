@@ -1,4 +1,3 @@
-// Open immediately; delay closing so a brief tab switch doesn't reconnect VNC.
 export function createVisibilityGate(onChange: (active: boolean) => void, delayMs: number) {
   let active = false
   let timer: ReturnType<typeof setTimeout> | undefined

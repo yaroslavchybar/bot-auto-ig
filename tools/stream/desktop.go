@@ -71,8 +71,6 @@ func openDesktop(display string) (*controller, error) {
 	}, nil
 }
 
-// Resolve browser physical keys against this X server's keyboard map.
-// The server applies Shift and other modifiers, including during shortcuts.
 func keyboardCodes(first byte, mapping *xproto.GetKeyboardMappingReply) map[string]byte {
 	symbols := map[string]xproto.Keysym{
 		"Escape": 0xff1b, "Tab": 0xff09, "Enter": 0xff0d, "Backspace": 0xff08, "Space": ' ',

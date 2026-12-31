@@ -2,7 +2,6 @@ import type { MutationCtx } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
 import { normalizeProxy, proxyKey } from '../server/shared/proxy'
 
-/** Update the projection in the same transaction as a profile's name or proxy. */
 export async function syncProxyUsage(
   ctx: MutationCtx,
   profile: Pick<Doc<'profiles'>, '_id' | 'name' | 'proxy' | 'proxyType'>,

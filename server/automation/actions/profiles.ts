@@ -11,7 +11,6 @@ import { watchProfileReels, type ProfileReelEngagement } from './profile-reels.j
 
 const AUTHOR_PROFILE_URL = /instagram\.com\/[A-Za-z0-9._]+\/(?:reels\/)?$/
 
-// First user link in the post is the author (avatar/username row).
 export async function openAuthorProfile(page: Page, target: Locator, session = new BrowseSession()): Promise<boolean> {
   const sleep = session.wait
   session.check()
@@ -20,7 +19,6 @@ export async function openAuthorProfile(page: Page, target: Locator, session = n
     const href = await link.getAttribute('href').catch(() => null)
     if (!isUserHref(href?.replace(/\/reels\/$/, '/') ?? null))
       return false
-    // Author row below the fold: glide it into view, then tap it.
     await revealForClick(page, link, session).catch(() => false)
     if (!(await link.isVisible().catch(() => false))) return false
     await clickLiveAction(page, link, session)
@@ -34,14 +32,11 @@ export async function openAuthorProfile(page: Page, target: Locator, session = n
   }
 }
 
-// Own profile via the sidebar avatar button. UI only, no direct navigation.
 export async function openOwnProfile(page: Page, log: ActionLogger, session = new BrowseSession()): Promise<boolean> {
   const sleep = session.wait
   session.check()
   try {
-    // Sidebar avatar has an aria-selected wrapper; feed avatars do not.
     const own = page.locator('a[href^="/"]:has([aria-selected] img[alt$="profile picture"])').first()
-    // Done/share actions reload the page: wait out the reload instead of one glance.
     await own.waitFor({ state: 'visible', timeout: session.timeout(20_000) }).catch(() => undefined)
     if (!(await own.isVisible().catch(() => false))) return false
     await clickAction(own, session.timeout(5_000))
@@ -55,7 +50,6 @@ export async function openOwnProfile(page: Page, log: ActionLogger, session = ne
   }
 }
 
-/** A brief visit to the matched author, returning to the exact content route. */
 export async function visitAuthorProfile(page: Page, target: Locator, log: ActionLogger,
   parent: BrowseSession, back: NativeBack = mouseBackFor(page), engage?: ProfileReelEngagement): Promise<void> {
   const session = new BrowseSession(Math.min(parent.end - 7500, Date.now() + 120_000), () => parent.stopped())

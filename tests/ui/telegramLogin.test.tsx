@@ -63,7 +63,6 @@ test.each(['cancel', 'unmount', 'replacement'] as const)('a late poll cannot sig
     }
   }
   expect(signal.aborted).toBe(true)
-  // Model a transport that delivers a response even though abort was requested.
   await act(async () => old.resolve(success()))
   expect(mocks.login).not.toHaveBeenCalled()
   expect(mocks.navigate).not.toHaveBeenCalled()

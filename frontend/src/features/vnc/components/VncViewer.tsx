@@ -25,8 +25,6 @@ interface VncViewerProps {
 const RECONNECT_DELAY_MS = 1500
 type ClipboardBridge = ReturnType<typeof attachClipboardBridge>
 
-/* ── Sync interactive state to RFB ── */
-
 function useSyncInteractive(
   interactive: boolean,
   rfbRef: React.RefObject<RFB | null>,
@@ -42,8 +40,6 @@ function useSyncInteractive(
     rfb.focusOnClick = interactive
   }, [interactive, rfbRef, interactiveRef, clipboardRef])
 }
-
-/* ── RFB connection lifecycle ── */
 
 function useRfbConnection(
   enabled: boolean,
@@ -180,8 +176,6 @@ function detachAndDisconnect(
   screen.replaceChildren()
 }
 
-/* ── Connection overlay ── */
-
 function VncConnectionOverlay({ overlay }: { overlay: OverlayState }) {
   if (!overlay) return null
   return (
@@ -197,8 +191,6 @@ function VncConnectionOverlay({ overlay }: { overlay: OverlayState }) {
     </div>
   )
 }
-
-/* ── Main component ── */
 
 export function VncViewer({
   vncPort,

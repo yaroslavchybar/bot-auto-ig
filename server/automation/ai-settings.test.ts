@@ -130,7 +130,6 @@ test('saved screening prompts and model order drive the real screening request',
     confidence: 0.9,
     englishTextCheckPassed: true,
   })
-  // Untouched fields keep their default wording.
   assert.deepEqual(requests[0], {
     model: 'typesafe/jev-1.14',
     state: ['Custom state text.', { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image.toString('base64')}` } }],
@@ -176,7 +175,6 @@ test('a refused screening skips the lead and any other failure stays retryable',
     DecisionRefusedError,
   )
   await assert.rejects(run(() => new Response('', { status: 503 })), /HTTP 503/)
-  // A refusal stops immediately; the temporary failure retries the same configured model once.
   assert.deepEqual(attempts, ['typesafe/jev-1.14', 'typesafe/jev-1.14', 'typesafe/jev-1.14'])
 })
 
@@ -194,6 +192,5 @@ test('screening settings reject unsupported models and blank prompts', () => {
       () => validateAiSettings({ profileScreening: screening } as AiSettings),
       /decision model|prompt must be/i,
     )
-  // A partial override that only swaps the model is valid.
   validateAiSettings({ profileScreening: { model: valid.followModel } })
 })

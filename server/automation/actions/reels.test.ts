@@ -339,7 +339,7 @@ test('Reels opening shares a 15-second budget across navigation and settling', a
   f.page.locator = ((selector: string) => selector === 'video' || selector.includes('Not Now') || selector.includes('Your Meta Account is here')
     ? locator(selector) : button) as Page['locator']
   f.page.waitForURL = async (_url, options) => { now += options!.timeout!; onReels = true }
-  f.boxes[1].y = 330 // Navigation succeeds, but the frame never settles.
+  f.boxes[1].y = 330
   f.session.wait = async ms => { now += ms; f.session.check() }
   const start = now, notes: Record<string, unknown>[] = []
   try {

@@ -4,9 +4,6 @@ import { defaultRoutine } from '../../convex/routinePolicy'
 import { api } from '../../convex/_generated/api'
 import { createUnauthenticatedConvexTest } from './helpers'
 
-// Browser-called Convex functions are intentionally public: the admin-only
-// gate lives in the Express session login, and the browser Convex client
-// carries no identity since Clerk was removed.
 test('allows unauthenticated public queries', async () => {
   const t = createUnauthenticatedConvexTest()
 

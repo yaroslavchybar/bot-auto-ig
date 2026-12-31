@@ -79,7 +79,6 @@ impl Accounts {
         }
         Ok(())
     }
-    /// Process only rows that need a name repair or model enrollment.
     pub(super) async fn apply_setup(&self, row: &Value) -> Result<()> {
         let id = profiles::text(row, "id");
         let rename = if let Some(name) = row["name"].as_str() {
@@ -113,7 +112,6 @@ impl Accounts {
         }
         Ok(())
     }
-    /// Browser edits run under their socket lease. This hook runs only after browser close.
     pub async fn advance_setup(&self, id: &str, automation_id: &str) -> Result<()> {
         let Ok(_guard) = self.action_lock(id).await else {
             return Ok(());
@@ -351,7 +349,6 @@ impl Accounts {
         if content.is_null() {
             return Ok(Value::Null);
         }
-        // Verify the content exists before acquiring a durable mutation lease.
         tokio::fs::metadata(profiles::text(&content, "path")).await?;
         self.patch_setup(id,model_id,json!({"pending":{"kind":"avatar","sourceId":content["sourceId"],"date":date(api::now_ms())}}),&[]).await?;
         Ok(
@@ -701,10 +698,6 @@ fn base_name(model: &Value) -> &str {
         .unwrap_or(profiles::text(model, "name"))
         .trim()
 }
-// The socket holds the action lock through browser posting and its durable acknowledgement.
-// A crashed browser leaves pending intact; an operator must review it before another post.
-// Preparation may already be committing a pending marker. Never drop that write on
-// cancellation: finish it, then clear unused work while still holding the lease.
 async fn prepare_lease<T>(
     socket: &mut WebSocket,
     prepare: impl std::future::Future<Output = Result<T>>,
@@ -802,7 +795,6 @@ pub async fn post_lease(State(state): State<Arc<Accounts>>, ws: WebSocketUpgrade
         })
 }
 
-/// Hold the account lock and pending marker throughout each browser profile edit.
 pub async fn setup_lease(State(state): State<Arc<Accounts>>, ws: WebSocketUpgrade) -> Response {
     ws.max_message_size(4096).on_upgrade(move |mut socket| async move {
         let Ok(Some(Ok(Message::Text(input)))) = tokio::time::timeout(Duration::from_secs(10),socket.recv()).await else { return; };

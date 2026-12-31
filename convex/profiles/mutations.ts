@@ -66,7 +66,6 @@ export const finishRenameInternal = internalMutation({
 });
 import { saveCookies, createProfileRow, insertProfileRow, updateProfileByNameRow, removeProfileByIdRow, syncProfileStatusRow, bulkAddProfilesToModelRow, bulkRemoveProfilesFromModelRow } from "./helpers";
 
-/** Create a batch and reserve permanent proxies in one Convex transaction. */
 export const createForModelInternal = internalMutation({
   args: { modelId: v.id('models'), accounts: v.array(v.object({ id: v.id('igAccounts'), username: v.string() })) },
   handler: async (ctx, { modelId, accounts }) => {
@@ -192,7 +191,6 @@ export const bulkRemoveFromModel = mutation({
 	},
 });
 
-// Each batch advances the cursor atomically so deploys can safely retry.
 export const migrateRuntime = internalMutation({
   args: {},
   handler: async (ctx) => {

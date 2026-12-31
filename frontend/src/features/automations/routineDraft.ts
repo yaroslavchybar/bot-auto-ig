@@ -6,7 +6,6 @@ import {
 import type { Id } from '../../../../convex/_generated/dataModel'
 import { isBrowsingSetting } from '../../../../server/shared/browsingSettings'
 
-/** Translate saved settings into the editable draft without using presentation metadata. */
 export function routineDraft(saved?: RoutinePolicy): RoutinePolicy {
   const initial = saved ?? defaultRoutine
   const { warmup_topics, ...activity } = initial.activity

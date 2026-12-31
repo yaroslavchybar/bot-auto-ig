@@ -11,7 +11,6 @@ import { random, type ActionLogger } from './shared.js'
 import { viewVideo } from './viewing.js'
 import { isTemporaryUiError } from './ui-errors.js'
 
-/** Only this profile's on-screen grid tiles; never suggested accounts or unrelated links. */
 export function visibleLeadPosts(links: Element[], username: string): string[] {
   return [...new Set(links.flatMap(link => {
     const href = link.getAttribute('href') ?? '', match = href.match(/^\/([\w.]+)\/(?:p|reel)\/[\w-]+\/$/)
@@ -22,7 +21,6 @@ export function visibleLeadPosts(links: Element[], username: string): string[] {
   }))]
 }
 
-/** Pick loaded main media by visible area, excluding avatars and offscreen carousel slides. */
 export function leadPostMediaIndex(nodes: Element[]): number {
   let index = -1, largest = 0
   for (const [i, node] of nodes.entries()) {
@@ -40,7 +38,6 @@ const dependencies = { decide: decideLeadPost, capture: captureTopicScreenshot, 
   click: clickLiveAction, reveal: revealForClick, scroll: smoothScroll, video: viewVideo,
   check: assertInstagramReady, random, wait: (session: BrowseSession, ms: number) => session.wait(ms) }
 
-/** Browse up to three public lead posts before following, checking each opened post before Like. */
 export async function browseLeadPosts(page: Page, username: string, parent: BrowseSession, log: ActionLogger,
   deps = dependencies): Promise<void> {
   parent.check()
@@ -53,7 +50,6 @@ export async function browseLeadPosts(page: Page, username: string, parent: Brow
   await main.locator('header').waitFor({ state: 'visible', timeout: session.timeout(5000) })
   const privateNotice = main.getByText(/^(This profile is private|This account is private)$/)
   const emptyNotice = main.getByText('No posts yet', { exact: true })
-  // Wait for a definitive loaded state; an initially empty grid may still be loading.
   await tiles.first().or(privateNotice).or(emptyNotice).first().waitFor({ state: 'visible', timeout: session.timeout(5000) })
   if (!correctProfile()) throw new errors.TimeoutError('Lead profile navigation changed')
   if (await privateNotice.isVisible() || await emptyNotice.isVisible()) {
@@ -113,11 +109,9 @@ export async function browseLeadPosts(page: Page, username: string, parent: Brow
         log({ event: 'automation.lead_posts.viewed', href })
         const actions = article.locator('section:has(svg[aria-label="Comment"])').first()
         if (!await actions.isVisible() || await actions.locator('svg[aria-label="Unlike"]').count()) continue
-        // Preserve the media identity across the screenshot/provider wait.
         const source = await media.getAttribute('src')
         let decision
         try {
-          // Match Reels capture: screenshot the opened post container, not its image element.
           decision = await deps.decide(await deps.capture(article, session), session.timeout(5000))
         } catch (error) {
           session.check()
@@ -128,7 +122,6 @@ export async function browseLeadPosts(page: Page, username: string, parent: Brow
         session.check()
         if (!correctPost() || source !== await media.getAttribute('src')) continue
         log({ event: 'automation.lead_posts.classified', href, ...decision })
-        // No interest check, random chance, or daily Like cap for lead outreach.
         if (decision.person) await deps.like(page, actions, undefined, session, log, 100, async () => {
           if (!correctPost() || source !== await media.getAttribute('src') ||
             !await article.locator(`header a[href="/${username}/"]`).count())
@@ -142,7 +135,6 @@ export async function browseLeadPosts(page: Page, username: string, parent: Brow
         log({ event: 'automation.lead_posts.action_skipped', href, error })
       } finally {
         if (!parent.stopped() && await dialog.isVisible()) {
-          // Instagram places the viewer's X outside role=dialog.
           await deps.click(page, page.locator('svg[aria-label="Close"]').filter({ visible: true }).last(), parent)
           await dialog.waitFor({ state: 'hidden', timeout: parent.timeout(3000) })
           await page.waitForURL(gridUrl, { waitUntil: 'commit', timeout: parent.timeout(3000) })
@@ -150,7 +142,6 @@ export async function browseLeadPosts(page: Page, username: string, parent: Brow
       }
     }
   } finally {
-    // Return to the same lead's Follow controls after browsing, using smooth wheel input.
     if (!parent.stopped() && correctProfile()) await deps.reveal(page, main.locator('header'), parent)
   }
   if (!parent.stopped() && (!correctProfile() || await page.getByRole('dialog').filter({ visible: true }).count()))

@@ -60,6 +60,5 @@ test('Radix dialog refs, focus, and immediate close remain functional', async ()
   await render(false)
   expect(content.current).toBeNull()
   expect(document.querySelector('[role="dialog"]')).toBeNull()
-  // Radix restores focus on a timer after the dialog unmounts.
   await vi.waitFor(() => expect(document.activeElement).toBe(trigger.current))
 })

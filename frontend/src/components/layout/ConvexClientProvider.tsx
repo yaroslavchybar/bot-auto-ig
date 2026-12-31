@@ -20,7 +20,6 @@ function subscribe(listener: () => void) {
   }
 }
 
-// This client carries no identity and lives inside the authenticated app layout.
 export function ConvexClientProvider({ children }: { children: ReactNode }) {
   const convex = useSyncExternalStore(subscribe, getClient, () => null)
   return convex ? <ConvexProvider client={convex}>{children}</ConvexProvider> : null

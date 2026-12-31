@@ -8,7 +8,6 @@ import { patchProfile, syncWorkerProfile } from '../../convex/workerMetadata'
 const DAY = 86_400_000
 const HOUR = 3_600_000
 beforeEach(() => {
-  // Time-travel tests must stay in the session's awake window, regardless of the CI clock.
   vi.useFakeTimers()
   vi.setSystemTime(Date.parse('2026-10-12T09:00:00Z'))
 })
@@ -123,7 +122,6 @@ test('the first successful scrape starts a hard 24-hour cutoff even with an acti
   run = await claimLikers(s)
   await s.t.mutation(internal.scrapeSources.finish, { ...run, status: 'completed', newIds: 0 })
   expect((await s.t.run((ctx) => ctx.db.get(post._id)))?.firstScrapedAt).toBe(start)
-  // Keep a lease across expiry; no available requests should be needed to stop it.
   await s.t.run(async (ctx) => {
     await ctx.db.patch(s.sourceId, {
       running: true,
@@ -329,7 +327,6 @@ test('deployment cleanup trims newest posts in batches and stops expired monitor
     running: false,
   })
   expect(await s.t.run((ctx) => ctx.db.query('leads').collect())).toHaveLength(1)
-  // Changing discovery limits cannot revive an expired monitor.
   await s.t.mutation(api.scrapeSources.settings, {
     listId: s.listId,
     days: 90,
@@ -368,7 +365,6 @@ test('stale trimming continuations cannot delete posts after the limit is increa
     postLimit: 100,
   })
   await flushImmediate(s.t)
-  // Ten retained prefix rows + ten untouched suffix rows survive the stale cursor.
   expect(await s.t.run((ctx) => ctx.db.query('scrapePosts').collect())).toHaveLength(20)
 })
 
@@ -748,7 +744,7 @@ test('resuming restores older monitored posts independently of discovery without
     newIds: 5,
     likeCount: 505,
   })
-  await discover(s, { count: 0 }) // Discovery excludes the old post.
+  await discover(s, { count: 0 })
   const restored = (await s.t.run((ctx) => ctx.db.get(post._id)))!
   expect(restored).toMatchObject({ scheduled: true, monitoring: true })
   expect(restored.firstScrapedAt).toBe(post.firstScrapedAt)
@@ -776,7 +772,7 @@ test('turning list monitoring back on restores older hot posts without extending
   })
   await s.t.run((ctx) => ctx.db.patch(post._id, { nextCheckAt: Date.now() - 1 }))
   await s.t.mutation(api.scrapeSources.settings, { listId: s.listId, days: 1, monitor: false })
-  await discover(s, { count: 0 }) // The disabled monitor is removed from the due queue.
+  await discover(s, { count: 0 })
   expect((await s.t.run((ctx) => ctx.db.get(post._id)))?.scheduled).toBe(false)
   await s.t.mutation(api.scrapeSources.settings, { listId: s.listId, days: 1, monitor: true })
   await flushImmediate(s.t)

@@ -11,12 +11,10 @@ const nativeWheels = new WeakMap<Page, NativeWheel>()
 const nativeBacks = new WeakMap<Page, NativeBack>()
 const desktopCursors = new WeakMap<Page, Readonly<{ x: number; y: number }>>()
 
-/** Headed automation pages can send discrete notches through their leased X11 display. */
 export function nativeWheelFor(page: Page): NativeWheel | undefined { return nativeWheels.get(page) }
 export function nativeBackFor(page: Page): NativeBack | undefined { return nativeBacks.get(page) }
 export function desktopCursorFor(page: Page): Readonly<{ x: number; y: number }> | undefined { return desktopCursors.get(page) }
 
-/** X11 uses the real side button; local/headless Chromium receives the same Back button through CDP. */
 export function mouseBackFor(page: Page): NativeBack {
   return nativeBackFor(page) ?? (async timeout => {
     const deadline = Date.now() + timeout
@@ -38,7 +36,6 @@ export function mouseBackFor(page: Page): NativeBack {
       }, deadline)
     } finally {
       try {
-        // Queue release even after an uncertain press; never leave a held side button.
         if (pressed) await beforeInputDeadline(() => cdp.send('Input.dispatchMouseEvent', {
           type: 'mouseReleased', x, y, button: 'back', buttons: 0, clickCount: 1,
         }), Date.now() + 5000)
@@ -47,7 +44,6 @@ export function mouseBackFor(page: Page): NativeBack {
   })
 }
 
-// Race each CDP wait against the same deadline; late results cannot resume input.
 function beforeInputDeadline<T>(start: () => Promise<T>, deadline: number): Promise<T> {
   const remaining = deadline - Date.now()
   if (remaining <= 0) return Promise.reject(new Error('Native input deadline ended'))
@@ -64,7 +60,6 @@ function beforeInputDeadline<T>(start: () => Promise<T>, deadline: number): Prom
   })
 }
 
-/** Sync X11 before the unified Cloak engine emits each raw pointer move. */
 export async function installDesktopPointer(
   context: BrowserContext,
   display: Pick<Display, 'vncPort' | 'id'>,
@@ -111,7 +106,6 @@ export async function installDesktopPointer(
           })
       }
     })
-  // Keep idle transport errors handled too; the next move fails instead of crashing the worker.
   socket.on('error', () => {})
   try {
     await request()
@@ -155,7 +149,6 @@ export async function installDesktopPointer(
     const input = async (x: number, y: number, action?: PointerAction, deadline = Infinity) => {
       if (closed) throw new Error('Desktop pointer disconnected')
       const session = await beforeInputDeadline(() => metrics, deadline)
-      // Reuse geometry only during a short burst of raw moves. Discrete input reads it fresh.
       while (action || !geometry || geometry.expiresAt <= Date.now()) {
         const readingRevision = revision
         const { cssLayoutViewport } = await beforeInputDeadline(() => session.send('Page.getLayoutMetrics'), deadline)
@@ -166,12 +159,10 @@ export async function installDesktopPointer(
         break
       }
       if (Date.now() >= deadline) throw new Error('Native input deadline ended')
-      // Once sent, keep the queue until the transport result; expiry cannot undo input.
       await request({ x, y, width: geometry.width, height: geometry.height,
         ...action })
       desktopCursors.set(page, { x, y })
     }
-    // Page.getLayoutMetrics is real geometry; window.screen* is fingerprint-spoofed.
     human.raw.move = async (x, y, options) => {
       await enqueue(async () => {
         await input(x, y)
@@ -207,7 +198,6 @@ export async function installDesktopPointer(
   }
   try {
     for (const page of context.pages()) attach(page)
-    // patchPage is idempotent, including pages already humanized during launch.
     context.on('page', attach)
     return close
   } catch (error) {

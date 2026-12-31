@@ -17,12 +17,10 @@ export type TablePaginationProps = {
   loading: boolean
   previous: () => void
   next: () => void
-  // Pass both to show the rows-per-page picker. Omit both for compact pickers in dialogs.
   pageSize?: PageSize
   onPageSizeChange?: (size: PageSize) => void
 }
 
-/** Footer for paged lists. Arrows and page number always show, so paging never scrolls away. */
 export function TablePagination({
   pageNumber,
   hasPrevious,
@@ -70,7 +68,6 @@ export function TablePagination({
   )
 }
 
-/** Card for a paged table. The table fills the space above the footer and scrolls inside the card. */
 export function TableCard({
   children,
   pagination,

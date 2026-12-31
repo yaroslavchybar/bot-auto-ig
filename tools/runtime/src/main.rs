@@ -36,7 +36,6 @@ async fn shutdown() {
 
 async fn helper_shutdown() {
     let (stop, stopped) = tokio::sync::oneshot::channel();
-    // A plain thread avoids keeping Tokio's blocking pool alive on an unread stdin.
     std::thread::spawn(move || {
         use std::io::BufRead;
         for line in std::io::stdin().lock().lines() {
@@ -47,7 +46,6 @@ async fn helper_shutdown() {
                 break;
             }
         }
-        // Closing the owner's pipe (including an abrupt Bun exit) stops the helper too.
         let _ = stop.send(());
     });
     tokio::select! { _ = shutdown() => {}, _ = stopped => {} }
@@ -106,7 +104,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             connections: Arc::new(Semaphore::new(64)),
         })
         .layer(middleware::from_fn(ig_service_common::request_log));
-    // The reverse proxy reaches the gateway; RFB and helper endpoints stay local.
     let gateway_host = if mode == "supervise" {
         "0.0.0.0"
     } else {
@@ -178,14 +175,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         return Ok(());
     }
-    // The API closes its workers before this native controller stops the helper.
     let seed = tokio::process::Command::new("/app/server/scripts/seed-cloak-cache.sh")
         .status()
         .await?;
     if !seed.success() {
         return Err("Browser cache initialization failed".into());
     }
-    // Reconcile once. Interactive commands start a separate, short-lived Bun process.
     let mut bootstrap = api::worker::command("bootstrap").spawn()?;
     let commands = api_state.commands.as_ref().unwrap();
     tokio::select! {

@@ -11,7 +11,6 @@ struct Command {
     reply: tokio::sync::oneshot::Sender<Result<String>>,
 }
 impl Clipboard {
-    /// Only intentional display shutdown suppresses connection errors.
     #[cfg(target_os = "linux")]
     pub fn stop(self) {
         self.stopping

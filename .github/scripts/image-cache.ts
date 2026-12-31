@@ -31,8 +31,6 @@ export const imageInputs = {
 type Service = keyof typeof imageInputs
 type Run = (args: string[]) => string
 
-// Include external COPY images as well as FROM images. Stage aliases and named
-// local contexts are not registry images.
 export function baseImages(dockerfile: string): string[] {
   const stages = new Set(['repo_root', 'convex_src'])
   const images = new Set<string>()
@@ -62,8 +60,6 @@ interface CacheOptions {
   run: Run
 }
 
-// Reuse requires identical tracked inputs, public frontend config, and current
-// base-image digests. Registry failures fall back to the normal build.
 export function reuseImage(options: CacheOptions): { reused: boolean; cacheTag?: string } {
   const { service, dockerfile, imageName, revision, run } = options
   let cacheTag: string | undefined
@@ -105,8 +101,6 @@ export function reuseImage(options: CacheOptions): { reused: boolean; cacheTag?:
         '{{.Manifest.Digest}}',
       ]),
     )
-    // Copy the existing manifest by digest, including its attestations. The VPS
-    // still pulls an immutable commit tag, never a mutable cache tag.
     run([
       'docker',
       'buildx',

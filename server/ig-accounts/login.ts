@@ -8,7 +8,6 @@ const active = new Map<string, { controller: AbortController; done: Promise<bool
 const retired = new Map<string, { expires: number; cleanupFailed: boolean }>()
 let stopping = false
 
-/** Stop new logins and drain every browser before either runtime exits. */
 export async function shutdownBrowserLogins(): Promise<void> {
   stopping = true
   const results = await Promise.allSettled([...active.keys()].map(cancelBrowserLogin))
@@ -27,7 +26,6 @@ function retire(attemptId: string): void {
   })
 }
 
-/** Acknowledge cancellation only after the browser releases its resources. */
 export async function cancelBrowserLogin(attemptId: string): Promise<void> {
   retire(attemptId)
   const attempt = active.get(attemptId)
@@ -97,14 +95,12 @@ async function browserLogin(
   throw new Error('Instagram login timed out without a confirmed session')
 }
 
-/** Rust owns retries and proxy claims; this callback only runs the browser action. */
 export async function runBrowserLogin(
   attemptId: string,
   profileName: string,
   proxy: string,
   account: IgCredentials,
 ): Promise<{ ok: true } | { rejected: true }> {
-  // Playwright failures can quote values passed to fill(), including account credentials.
   redactLogValues(account.password, account.authenticatorKey, proxy)
   addLogContext({ loginAttemptId: attemptId, profileName })
   if (stopping) throw new Error('Browser login worker is stopping')
@@ -154,7 +150,6 @@ export async function runBrowserLogin(
     }
   } catch (error) {
     if (timeoutType && error instanceof timeoutType) pendingCleanup = error.cleanup
-    // Startup reports an aggregate error when its cleanup also failed.
     if (error instanceof AggregateError) cleanupFailed = true
     throw error
   } finally {

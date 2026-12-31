@@ -1,8 +1,6 @@
 export type ProxyType = 'http' | 'https' | 'socks5'
 export type ParsedProxy = { server: string; username?: string; password?: string }
 
-// Shared by browser startup, persistence, usage counts, and display helpers.
-// An explicit URL scheme takes precedence over the separate protocol field.
 export function parseProxy(value: unknown, protocol: unknown = 'http'): ParsedProxy | undefined {
   const raw = String(value ?? '').trim()
   if (!raw || raw.toLowerCase() === 'none') return undefined
@@ -28,7 +26,6 @@ export function parseProxy(value: unknown, protocol: unknown = 'http'): ParsedPr
       ...(password ? { password } : {}),
     }
   } catch {
-    // URL errors can include the input, which contains credentials.
     throw new Error('Invalid proxy protocol or URL')
   }
 }
@@ -43,7 +40,6 @@ export function normalizeProxy(value: unknown, protocol?: unknown): { proxy: str
   return { proxy: `${proxyType}://${auth}${parsed.server.slice(separator + 3)}`, proxyType }
 }
 
-// Invalid stored rows must not break list rendering. Writes validate separately.
 export function proxyKey(value: unknown, protocol?: unknown): string | null {
   try { return normalizeProxy(value, protocol).proxy || null } catch { return null }
 }

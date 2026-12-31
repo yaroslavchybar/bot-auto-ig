@@ -26,7 +26,6 @@ pub struct Item {
     pub pending_deletion: bool,
 }
 
-/// All manifest access, including browser-worker allocations, has one native owner.
 pub struct Content {
     root: PathBuf,
     storage_keys: Mutex<Option<(std::time::Instant, HashMap<String, String>)>>,
@@ -66,12 +65,10 @@ impl Content {
             Err(Failure::invalid("Choose posts or avatars"))
         }
     }
-    // Validation, manifest writes and deletion share a lock only within one model.
     async fn model_lock(&self, model: &str) -> Result<OwnedMutexGuard<()>> {
         self.directory(model)?;
         let lock = {
             let mut locks = self.manifests.lock().unwrap();
-            // Holders and waiters keep their Arc alive; unused locks can be discarded.
             locks.retain(|_, lock| Arc::strong_count(lock) > 1);
             locks.entry(model.into()).or_default().clone()
         };
@@ -119,7 +116,6 @@ impl Content {
         }
         Ok(())
     }
-    /// Coalesce the gallery's parallel thumbnail lookups. Writes always validate live.
     pub async fn gallery_key(&self, api: &Api, model: &str) -> Result<String> {
         let mut cache = self.storage_keys.lock().await;
         if let Some((at, rows)) = cache.as_ref() {
@@ -151,7 +147,6 @@ impl Content {
         *cache = Some((std::time::Instant::now(), rows));
         Ok(key)
     }
-    /// Database IDs can change; uploaded content keeps its stable storage key.
     pub async fn storage_key(api: &Api, model: &str) -> Result<String> {
         let models = api
             .convex(reqwest::Method::GET, "/api/models", None)
@@ -221,8 +216,6 @@ impl Content {
         let Some(index) = rows.iter().position(|r| r.id == id && r.kind == kind) else {
             return Ok(json!({"removed": true}));
         };
-        // Persist intent before files can be partially removed. Keep it hidden
-        // and retryable across cleanup failures, interrupted writes, and restarts.
         if !rows[index].pending_deletion {
             rows[index].pending_deletion = true;
             self.write(model, &rows).await?;
@@ -243,7 +236,6 @@ impl Content {
             let _lock = self.model_lock(model).await?;
             self.read(model).await?
         };
-        // Reuse removal's locking and durable marker handling after a restart.
         for row in rows.into_iter().filter(|row| row.pending_deletion) {
             if let Err(error) = self.remove(model, &row.kind, &row.id).await {
                 ig_service_common::service_error("model.content_cleanup_pending", &error.message);
@@ -308,7 +300,6 @@ impl Content {
                 return Err(Failure::invalid("Copy generation already running"));
             }
         }
-        // The guard removes the in-flight mark even if a caller disconnects.
         struct Generating<'a>(&'a std::sync::Mutex<HashSet<String>>, String);
         impl Drop for Generating<'_> {
             fn drop(&mut self) {
@@ -453,7 +444,6 @@ impl Content {
                         .acquire_owned()
                         .await
                         .map_err(|_| Failure::unavailable("Image service stopped"))?;
-                    // Another queued request may have filled the disk cache.
                     if let Ok(bytes) = tokio::fs::read(&destination).await {
                         return Ok(image_response(Body::from(bytes), "image/webp"));
                     }
@@ -607,11 +597,9 @@ mod tests {
         rows[0].assigned.insert("existing-profile".into(), 0);
         bank.write("model-1", &rows).await.unwrap();
         let dir = root.path().join("model-1/posts").join(id);
-        // A non-directory at the expected path produces a deterministic IO error.
         tokio::fs::remove_dir_all(&dir).await.unwrap();
         tokio::fs::write(&dir, b"blocked cleanup").await.unwrap();
         assert!(bank.remove("model-1", "posts", id).await.is_err());
-        // A restart must retain the deletion intent and exclude it from every reader.
         drop(bank);
         let bank = Content::new(root.path().into());
         let rows = bank.read("model-1").await.unwrap();
@@ -690,7 +678,6 @@ mod tests {
         let mut rows = bank.read("model-1").await.unwrap();
         rows[0].pending_deletion = true;
         bank.write("model-1", &rows).await.unwrap();
-        // Simulate interruption after deleting files but before retiring the marker.
         tokio::fs::remove_dir_all(&dir).await.unwrap();
         drop(bank);
         let bank = Content::new(root.path().into());
@@ -924,7 +911,6 @@ mod tests {
 
             let deletion = bank.remove_model("model-1");
             tokio::pin!(deletion);
-            // Poll deletion first so it is queued behind validation. Other models still work.
             tokio::select! {
                 biased;
                 result = &mut deletion => panic!("Deletion bypassed model validation: {result:?}"),

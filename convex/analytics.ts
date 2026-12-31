@@ -19,7 +19,6 @@ async function accountsForAnalytics(ctx: QueryCtx) {
   return profileRows.filter((row) => row.status !== 'deleting')
 }
 
-/** On-demand totals from small daily counters; lead counts remain a current inventory snapshot. */
 export const overview = query({
   args: { date: v.string(), period: v.optional(periodValidator) },
   handler: async (ctx, { date, period = 'today' }) => {

@@ -455,7 +455,6 @@ mod tests {
         })
         .await;
         auth.bot_base = Some(bot.url.clone());
-        // Missing URLs and unconfigured clients must not send any requests.
         auth.register_webhook_at("").await;
         let mut unconfigured = auth.clone();
         unconfigured.bot_username.clear();
@@ -540,7 +539,6 @@ mod tests {
                 .status(),
             StatusCode::OK
         );
-        // A later confirmation cannot replace the first identity.
         client
             .post(&webhook)
             .header("x-telegram-bot-api-secret-token", &secret)

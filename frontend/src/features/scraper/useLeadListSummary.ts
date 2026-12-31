@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 
-/** Older lists get a bounded, one-time count backfill when first displayed. */
 export function useLeadListSummary(listId: Id<'leadLists'>, visible = true) {
   const counts = useQuery(api.scrapeSources.summary, visible ? { listId } : 'skip')
   const ensureCount = useMutation(api.leads.ensureCount)

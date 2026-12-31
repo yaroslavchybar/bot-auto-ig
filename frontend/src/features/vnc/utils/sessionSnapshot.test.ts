@@ -11,7 +11,7 @@ test('socket events and newer polls invalidate old snapshots', () => {
   const newPoll = guard.begin()
   assert.equal(guard.isCurrent(oldPoll), false)
   assert.equal(guard.isCurrent(newPoll), true)
-  guard.invalidate() // hidden/unmounted
+  guard.invalidate()
   assert.equal(guard.isCurrent(newPoll), false)
 })
 

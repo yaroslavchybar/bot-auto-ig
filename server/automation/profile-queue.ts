@@ -8,12 +8,10 @@ export function profileProxyKey(profile: ProxyProfile): string {
     if (!proxy) return 'direct'
     return JSON.stringify([new URL(proxy.server).href, proxy.username ?? '', proxy.password ?? ''])
   } catch {
-    // Leave invalid proxy handling to browser startup for the affected profile.
     return JSON.stringify([profile.proxyType, profile.proxy?.trim()])
   }
 }
 
-/** Interleave the largest remaining proxy groups, preserving order within each group. */
 export function orderProfileQueue<T extends ProxyProfile>(profiles: readonly T[], previousProxy?: string): T[] {
   const groups = new Map<string, T[]>()
   for (const profile of profiles) {

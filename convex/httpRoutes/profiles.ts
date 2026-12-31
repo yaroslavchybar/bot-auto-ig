@@ -39,8 +39,6 @@ export function registerProfileRoutes(http: HttpRouter): void {
 
 }
 
-/* ── Query routes ── */
-
 function registerProfileQueryRoutes(http: HttpRouter): void {
   http.route({
     path: '/api/profiles',
@@ -77,8 +75,6 @@ function registerProfileQueryRoutes(http: HttpRouter): void {
   });
 
 }
-
-/* ── CRUD routes ── */
 
 function registerProfileCrudRoutes(http: HttpRouter): void {
   registerProfileCreateUpdateRoutes(http);
@@ -161,8 +157,6 @@ function registerProfileDeleteRoutes(http: HttpRouter): void {
 
 }
 
-/* ── Status mutation routes ── */
-
 function registerProfileStatusRoutes(http: HttpRouter): void {
 
   http.route({
@@ -175,6 +169,4 @@ function registerProfileStatusRoutes(http: HttpRouter): void {
     }),
   });
 }
-
-/* ── Assignment routes ── */
 

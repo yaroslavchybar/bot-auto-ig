@@ -22,7 +22,6 @@ export function vncQuality(link?: Connection) {
   return { qualityLevel: 4, compressionLevel: 1 }
 }
 
-// Negotiate control once for manual displays so locking input never restarts video.
 export function watchDesktop(
   video: HTMLVideoElement,
   port: number,
@@ -54,7 +53,6 @@ export function watchDesktop(
   }
   function progress() {
     if (video.readyState < 2 || video.paused) return
-    // A live track can advance its clock while rendering the same frozen frame.
     const frames = video.getVideoPlaybackQuality?.().totalVideoFrames
     if (frames !== undefined) {
       if (frames === lastFrames) return
@@ -94,7 +92,6 @@ export function watchDesktop(
     transceiver.setCodecPreferences(codecs)
     const offer = await peer.createOffer()
     await peer.setLocalDescription(offer)
-    // ICE-lite learns the viewer address from the first connectivity check.
     const answer = await apiFetch<RTCSessionDescriptionInit | null>(`/api/displays/${port}/stream`, {
       method: 'POST', body: { id, sdp: offer.sdp, control: !!onControl }, signal: abort.signal, timeout: 4500,
     })

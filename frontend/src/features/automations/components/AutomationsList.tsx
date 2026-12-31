@@ -44,8 +44,6 @@ interface AutomationActionsMenuProps {
   onDelete: (automation: Automation) => void
 }
 
-/* ── Actions menu ── */
-
 function AutomationActionsMenu({
   automation,
   onManage,
@@ -102,8 +100,6 @@ function AutomationActionsMenu({
     </DropdownMenu>
   )
 }
-
-/* ── Mobile card ── */
 
 function AutomationMobileCard({
   automation,
@@ -186,8 +182,6 @@ function AutomationMobileCard({
   )
 }
 
-/* ── Desktop row ── */
-
 function AutomationDesktopRow({
   automation,
   onToggleActive,
@@ -252,8 +246,6 @@ function AutomationDesktopRow({
     </TableRow>
   )
 }
-
-/* ── Main component ── */
 
 export function AutomationsList({
   automations,

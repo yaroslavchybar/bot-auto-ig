@@ -1,7 +1,6 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 
-/// Only acknowledged list memberships are cached, so partial quota pauses can resume.
 pub struct Cache {
     db: Connection,
 }
@@ -49,7 +48,6 @@ impl Cache {
         tx.commit()?;
         Ok(())
     }
-    /// Post traffic is independent of list membership and includes private liker IDs.
     pub fn observe(
         &mut self,
         media: &str,

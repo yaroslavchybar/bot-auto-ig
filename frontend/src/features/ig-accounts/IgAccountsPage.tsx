@@ -49,7 +49,6 @@ export function IgAccountsPage() {
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  // Desktop: search and Import move into the app header. Mobile: they stay above the table.
   const headerSlot = useHeaderToolbarSlot('ig-accounts-header-slot', 300)
 
   const isConnectOpen = Boolean(profileId)
@@ -328,8 +327,6 @@ export function IgAccountsPage() {
     </div>
   )
 }
-
-/* ── Search + Import (header on desktop, above table on mobile) ── */
 
 function AccountsToolbar({
   search,

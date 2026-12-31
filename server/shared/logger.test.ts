@@ -69,7 +69,6 @@ test('bounded cookie redactions preserve credentials and remain inherited by chi
     await logOperation('parent', {}, async () => {
       redactLogValues('protected-password', 'protected-authenticator', 'protected-proxy');
       redactCookieLogValues(...Array.from({length:25}, (_, i) => 'cookie-value-' + i + '-end'));
-      // Repeated cookie registrations use the same bounded pool, independently of credentials.
       redactCookieLogValues('cookie-value-25-end');
       await logOperation('child', {}, async () => {
         throw new Error('protected-password protected-authenticator protected-proxy cookie-value-25-end cookie-value-6-end cookie-value-5-end');

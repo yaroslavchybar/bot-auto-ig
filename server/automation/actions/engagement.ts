@@ -17,7 +17,6 @@ import { reelEngagementCount } from './reel-counts.js'
 const control = (target: Locator, label: string) => target.locator(
   `button:has(svg[aria-label="${label}"]), [role="button"]:has(svg[aria-label="${label}"])`).first()
 
-/** Aim at the heart itself; this selector stops matching if Like becomes Unlike. */
 export function liveLikeSelector(button: Element): string {
   if (!button.isConnected) throw new Error('Action target is detached or missing')
   const icon = button.querySelector('svg[aria-label="Like"]')
@@ -27,7 +26,6 @@ export function liveLikeSelector(button: Element): string {
   return `svg[data-igbot-like-target=${marker}][aria-label=Like]`
 }
 
-/** Shared Like input only; callers provide their own eligibility decision. */
 export async function likePost(page: Page, target: Locator, budget: WarmupActivityBudget | undefined,
   session: BrowseSession, log: ActionLogger, likeChance = 30, checkTarget?: () => Promise<void>): Promise<void> {
   if ((!budget || budget.remaining('likes')) && !await target.locator('svg[aria-label="Unlike"]').count()) {
@@ -45,12 +43,10 @@ export async function likePost(page: Page, target: Locator, budget: WarmupActivi
         session.check(); await assertInstagramReady(page)
         await checkTarget?.()
         if (await control(target, 'Unlike').isVisible() || !await like.isVisible()) return
-        // Keep the same heart selected and require it to remain Like after cursor movement.
         const selector = await like.evaluate(liveLikeSelector, undefined, { timeout: session.timeout(Math.max(1, deadline - Date.now())) })
         try {
           const remaining = deadline - Date.now()
           if (remaining <= 0) throw new errors.TimeoutError('Like click timed out while moving to its target')
-          // The temporary marker survives unrelated DOM changes, but still requires Like.
           const clickOptions = { timeout: session.timeout(remaining), human_config: humanConfig }
           await page.locator(selector).click(clickOptions)
         } finally {
@@ -65,7 +61,6 @@ export async function likePost(page: Page, target: Locator, budget: WarmupActivi
   }
 }
 
-/** Likes and occasional extras share one daily budget; never use comment or neighboring-post controls. */
 export async function engagePost(page: Page, target: Locator,
   context: Pick<FeedPostContext, 'text' | 'relationship'>, topics: readonly string[], budget: WarmupActivityBudget,
   session: BrowseSession, log: ActionLogger, matchesTopic: TopicMatcher = topicContentMatches,
@@ -106,7 +101,6 @@ export async function engagePost(page: Page, target: Locator,
       (await target.evaluate(reelEngagementCount, 'comments' as const, { timeout: session.timeout(1000) }) ?? 0) <= 50) return
     const dialogs = page.getByRole('dialog').filter({ visible: true })
     if (await dialogs.count()) {
-      // Topic results already show their comment thread inside the article.
       const thread = target.locator('ul').first()
       if (await thread.isVisible() && budget.take('comments')) {
         await session.wait(random(5000, 10_000)); await scrollModal(page, thread, 1, session)
@@ -128,7 +122,6 @@ export async function engagePost(page: Page, target: Locator,
     }
   })
   await optional('profile', async () => {
-    // Explore dialogs return to their grid; Home/Reels can visit this matched post's author.
     if (!budget.remaining('profiles') || session.end - Date.now() < 30_000 ||
       (!isInstagramHome(page) && !/\/reels?\//.test(page.url()))) return
     if (/\/reels?\//.test(page.url()) &&

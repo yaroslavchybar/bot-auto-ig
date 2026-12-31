@@ -46,7 +46,7 @@ test('Browser-cookie HTTP attempts share ten rolling-hour slots and retries do n
 
 test('proxy-country local sleep blocks calls without consuming slots', async () => {
   const s = await setup('us')
-  vi.setSystemTime(new Date('2026-10-12T08:00:00Z')) // 04:00 in New York.
+  vi.setSystemTime(new Date('2026-10-12T08:00:00Z'))
   const result = await s.reserve('sleeping')
   expect(result.allowed).toBe(false)
   expect(result.reason).toContain('sleeping')
@@ -113,7 +113,7 @@ test('parallel callers cannot overbook a session and saved country changes affec
     Array.from({ length: 15 }, (_, i) => s.reserve(`parallel-${i}`)),
   )
   expect(results.filter((result) => result.allowed)).toHaveLength(10)
-  vi.setSystemTime(Date.parse('2026-10-13T07:00:00Z')) // New York is asleep; Kyiv is awake.
+  vi.setSystemTime(Date.parse('2026-10-13T07:00:00Z'))
   expect((await s.reserve('asleep')).allowed).toBe(false)
   await s.t.run(async (ctx) => {
     const proxy = (await ctx.db.query('proxies').unique())!

@@ -4,7 +4,6 @@ import type { ActionLogger } from './shared.js'
 
 export const TOPIC_SEARCH_MODEL = 'openai/gpt-6-luna'
 
-/** Expand the user's intent into short queries; relevance checks still use the original description. */
 export async function generateTopicSearchTerms(description: string, timeout: number,
   options: { key?: string; fetcher?: typeof fetch } = {}): Promise<readonly string[]> {
   const key = options.key ?? process.env.OPENROUTER_API_KEY
@@ -13,7 +12,7 @@ export async function generateTopicSearchTerms(description: string, timeout: num
   try {
     const parsed: unknown = JSON.parse(description)
     if (Array.isArray(parsed) && parsed.every(item => typeof item === 'string')) interestCount = Math.min(20, parsed.length)
-  } catch { /* A single plain-English description. */ }
+  } catch {}
   const maxTerms = Math.max(8, interestCount * 2)
   const response = await (options.fetcher ?? fetch)('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
@@ -44,7 +43,6 @@ export async function generateTopicSearchTerms(description: string, timeout: num
   return [...new Set((parsed.terms as string[]).map(term => term.trim().replace(/\s+/g, ' ').toLowerCase()))]
 }
 
-/** Share in-flight requests across profiles; retain successes for a day and failed attempts for a minute. */
 export function createTopicSearchTerms(request = generateTopicSearchTerms, now = Date.now) {
   const cache = new Map<string, { expires: number; result: Promise<readonly string[]> }>()
   return async (description: string | readonly string[], session: BrowseSession, log: ActionLogger): Promise<readonly string[]> => {
@@ -74,7 +72,6 @@ export function createTopicSearchTerms(request = generateTopicSearchTerms, now =
       cache.set(intent, fresh)
       entry = fresh
     }
-    // A shared request must not keep a later profile waiting beyond its own deadline.
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const terms = await Promise.race([entry.result, new Promise<readonly string[]>(resolve => {

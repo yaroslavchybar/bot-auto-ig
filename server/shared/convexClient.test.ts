@@ -3,16 +3,6 @@ import { describe, it, beforeEach, afterEach } from 'node:test'
 
 import { ConvexHttpError, setRetryConfig } from './convexClient.js'
 
-// ---------------------------------------------------------------------------
-// Unit tests for the retry helpers exported from convexClient.
-//
-// Because convexFetch is a module-private function whose behaviour depends
-// on the module-level `fetch` global plus configuration state, we test the
-// publicly-exported retry helpers (ConvexHttpError, isRetryable-equivalent,
-// computeBackoff-equivalent, setRetryConfig) and verify the integration
-// through the publicly-accessible DB wrappers that delegate to convexFetch.
-// ---------------------------------------------------------------------------
-
 describe('ConvexHttpError', () => {
   it('stores statusCode and formats message', () => {
     const err = new ConvexHttpError(502, 'Bad Gateway')
@@ -28,7 +18,6 @@ describe('retry behaviour via convexFetch integration', () => {
   const originalFetch = globalThis.fetch
   let fetchCalls: Array<{ url: string; init: RequestInit }> = []
 
-  // Use minimal delays for testing speed
   beforeEach(() => {
     fetchCalls = []
     setRetryConfig({ maxRetries: 3, baseDelay: 1 })
@@ -39,10 +28,6 @@ describe('retry behaviour via convexFetch integration', () => {
     setRetryConfig({ maxRetries: 3, baseDelay: 1000 })
   })
 
-  /**
-   * Helper: replace global fetch with a stub that returns pre-configured
-   * responses for successive calls.
-   */
   function stubFetch(responses: Array<{ status: number; body: string } | 'network-error' | 'body-error'>) {
     let callIdx = 0
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -64,11 +49,7 @@ describe('retry behaviour via convexFetch integration', () => {
     }) as typeof globalThis.fetch
   }
 
-  // Import the wrapper functions dynamically so the module picks up the
-  // stubbed fetch.  We use a simple wrapper: `profilesList` calls convexFetch
-  // internally.
   async function callConvexFetch() {
-    // We call profilesList() which internally invokes convexFetch('/api/profiles')
     const { profilesList } = await import('./convexClient.js')
     return profilesList()
   }
@@ -232,7 +213,6 @@ describe('retry behaviour via convexFetch integration', () => {
       assert.equal(err.statusCode, 500)
       return true
     })
-    // 1 initial + 3 retries = 4 total attempts
     assert.equal(fetchCalls.length, 4, 'Should have made 4 total attempts')
   })
 

@@ -147,7 +147,6 @@ test('an injected browser opener retains access checks and post-session model se
     automation: { modelIds: ['model'], routine: { activity: {} } },
   }
   try {
-    // routineReady's checkpoint returns false, skipping browsing while keeping setup live.
     globalThis.fetch = (async (url, init) =>
       Response.json(
         String(url).endsWith('/api/routines/ready')

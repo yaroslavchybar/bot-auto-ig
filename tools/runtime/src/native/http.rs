@@ -33,7 +33,6 @@ impl FromRequestParts<Arc<Api>> for Services {
     }
 }
 
-/// Keep accepting empty bodies and JSON without requiring a Content-Type header.
 pub struct JsonBody(pub Value);
 impl<S: Send + Sync> FromRequest<S> for JsonBody {
     type Rejection = Failure;
@@ -64,7 +63,6 @@ pub fn router() -> Router<Arc<Api>> {
         .route_layer(axum::middleware::from_fn(complete_mutations))
 }
 
-/// Once accepted, mutations keep their locks and cleanup even if the caller disconnects.
 async fn complete_mutations(request: Request, next: Next) -> Response {
     if matches!(*request.method(), Method::GET | Method::HEAD) {
         return next.run(request).await;

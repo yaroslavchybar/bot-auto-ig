@@ -61,7 +61,6 @@ function Routes() {
     }
   }, [pathname])
 
-  // Bootstrap and navigation canonicalize '/' before rendering.
   const match = matchRoute(pathname, ROUTE_META)
   if (!match?.meta) {
     return <NotFoundView />

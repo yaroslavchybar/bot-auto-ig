@@ -34,7 +34,7 @@ for (const status of ['assigned', 'connected', 'invalid'] as const) {
     expect(await t.run(ctx => ctx.db.get(accountId))).not.toBeNull()
     expect(await t.run(ctx => ctx.db.get(duplicateId))).not.toBeNull()
     await remove()
-    await remove() // Retried cleanup must remain safe.
+    await remove()
     expect(await t.run(ctx => ctx.db.get(profile._id))).toBeNull()
     expect(await t.run(ctx => ctx.db.get(accountId))).toBeNull()
     expect(await t.run(ctx => ctx.db.get(duplicateId))).toBeNull()

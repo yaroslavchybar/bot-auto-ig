@@ -93,7 +93,6 @@ function PromptField({
   )
 }
 
-/** One model per step, and every prompt is editable text. */
 function ScreeningPanel({
   settings,
   disabled,
@@ -256,7 +255,6 @@ export function RoutineAi({
             onChange(next)
           }}
           onChange={(patch) => {
-            // Only what changed is stored, so untouched wording keeps following the defaults.
             const next: ProfileScreeningOverride = {
               ...value.profileScreening,
               ...patch,

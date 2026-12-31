@@ -1,4 +1,3 @@
-/** Pure model input rules shared by the forms and authoritative backend validation. */
 export function normalizeModelUsername(name: string): string {
   return name.trim().replace(/^@/, '').toLowerCase()
 }

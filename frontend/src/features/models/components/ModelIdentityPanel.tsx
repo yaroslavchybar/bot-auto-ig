@@ -12,7 +12,6 @@ import { cn } from '@/lib/utils'
 import type { Model } from '../types'
 import { parseModelUsernames, parseModelFullNames, isValidModelUsername, isValidModelFullName } from '../../../../../server/shared/modelIdentity'
 
-// Edits a model's name, usernames, and full names. All fields save together.
 export function ModelIdentityPanel({ model }: { model: Model }) {
   const update = useMutation(api.models.update)
   const [name, setName] = useState(model.name)
@@ -35,7 +34,6 @@ export function ModelIdentityPanel({ model }: { model: Model }) {
     JSON.stringify(usernameList.items) !== JSON.stringify(model.usernames ?? [])
   const canSave = changed && trimmedName !== '' && !hasInvalid && !saving
 
-  // Saves every field, then rewrites the text areas in their cleaned form.
   async function save() {
     if (!canSave) return
     setSaving(true)
@@ -57,7 +55,6 @@ export function ModelIdentityPanel({ model }: { model: Model }) {
     }
   }
 
-  // Restores every field to the saved model values.
   function discard() {
     setName(model.name)
     setBaseFullName(model.baseFullName ?? '')
@@ -66,7 +63,6 @@ export function ModelIdentityPanel({ model }: { model: Model }) {
     setError('')
   }
 
-  // Appends the contents of a .txt file to one of the text fields.
   async function importFile(file: File, setValue: Dispatch<SetStateAction<string>>) {
     try {
       const text = await file.text()
@@ -77,7 +73,6 @@ export function ModelIdentityPanel({ model }: { model: Model }) {
     }
   }
 
-  // Cmd/Ctrl+S saves from anywhere in the panel.
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
       event.preventDefault()
@@ -224,7 +219,6 @@ export function ModelIdentityPanel({ model }: { model: Model }) {
   )
 }
 
-// Bordered card for one editor column: title and counts in the header, hint and import in the footer.
 function EditorSection({
   title,
   meta,
@@ -250,7 +244,6 @@ function EditorSection({
   )
 }
 
-// Small count label for a section header. The warning tone flags duplicates that were removed.
 function CountPill({
   children,
   tone = 'muted',
@@ -272,7 +265,6 @@ function CountPill({
   )
 }
 
-// Lists entries the server would reject, so they can be fixed before saving.
 function InvalidEntries({ items }: { items: string[] }) {
   if (items.length === 0) return null
   const shown = items.slice(0, 5).join(', ')
@@ -285,7 +277,6 @@ function InvalidEntries({ items }: { items: string[] }) {
   )
 }
 
-// Button that loads a .txt file into the field it sits next to.
 function ImportButton({ disabled, onFile }: { disabled: boolean; onFile: (file: File) => void }) {
   return (
     <Button

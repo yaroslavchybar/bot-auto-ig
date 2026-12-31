@@ -80,9 +80,7 @@ async function start(name: string, mode: string, env: Record<string, string>) {
               ),
             stop,
           }
-      } catch {
-        /* waiting for bind */
-      }
+      } catch {}
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
     throw new Error(`Build native services with cargo build --workspace. ${errors}`)

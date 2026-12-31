@@ -24,7 +24,6 @@ export type RuntimeSnapshot = {
 } | null
 const subscriptions = new Set<() => void>()
 
-/** Rust owns Convex connections; browser actions receive updates over local sockets. */
 export function subscribeToConvexQuery<T>(
   name: string,
   args: Record<string, unknown>,

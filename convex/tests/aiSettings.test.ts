@@ -48,7 +48,6 @@ test('saved profile screening prompts and models round-trip and reject unusable 
     routine: { ...defaultRoutine, ai: { profileScreening } },
   })
   expect(created?.routine?.ai?.profileScreening).toEqual(profileScreening)
-  // A partial override stays partial and keeps the built-in wording for everything else.
   await t.mutation(api.automations.mutations.update, {
     id: created!._id,
     routine: { ...defaultRoutine, ai: { profileScreening: { model: 'liquid/d1-ultra' } } },

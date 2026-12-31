@@ -3,7 +3,6 @@ import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-/** Fixtures never read or write real app data, or connect to a real deployment. */
 export async function nativeFixture(env: Record<string, string> = {}) {
   const root = await fs.mkdtemp(path.join(tmpdir(), 'ig-native-fixture-'))
   const binary = path.resolve(

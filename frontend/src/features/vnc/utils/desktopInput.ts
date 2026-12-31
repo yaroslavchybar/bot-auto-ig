@@ -4,8 +4,6 @@ import { attachClipboardBridge } from './clipboardBridge'
 
 type Point = { x: number, y: number }
 
-// The video uses object-fit: contain. Ignore presses in the letterbox and
-// clamp a captured drag to the nearest edge until the button is released.
 export function desktopPoint(
   video: HTMLVideoElement, event: MouseEvent, clamp: boolean,
 ): Point | null {
@@ -86,7 +84,6 @@ export function attachDesktopInput(
     if (event.defaultPrevented || !event.code || event.isComposing) return
     event.preventDefault()
     event.stopPropagation()
-    // X11 handles key repeat while the physical key stays down.
     if (!event.repeat) key(event.code, event.type === 'keydown')
   }
   video.addEventListener('keydown', keyboard, { signal })

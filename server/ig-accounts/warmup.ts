@@ -10,7 +10,6 @@ import { shutdownSignal } from '../browser/lifecycle.js'
 
 type Content = { sourceId: string; path: string }
 
-/** Rust owns post eligibility, the action lease, and durable acknowledgement. */
 export function postModelUpdateInSession(
   profileId: string,
   modelId: string,
@@ -40,7 +39,6 @@ export function postModelUpdateInSession(
     const finish = (result: boolean) => {
       if (settled) return
       if (running) {
-        // The caller still owns the page until the browser action has stopped.
         cancelled = true
         closing = true
         return
@@ -56,7 +54,6 @@ export function postModelUpdateInSession(
       acknowledgementTimer ??= setTimeout(() => finish(false), 10_000)
     }
     const abort = () => {
-      // Stop browser work, then preserve its result until Rust acknowledges the save.
       cancelled = true
       if (requestSent && !running && socket.readyState === WebSocket.OPEN) {
         if (!cancellationSent) {

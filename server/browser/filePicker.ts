@@ -12,7 +12,6 @@ export const pickerSocket = (port: number) => process.platform === 'win32'
 
 type Pending = { id: string; chooser: FileChooser; expires: number }
 
-// The worker owns the chooser. Only bytes, never filesystem paths, reach Playwright.
 export async function startFilePicker(context: BrowserContext, endpoint: string) {
   let pending: Pending | undefined
   let uploading = false
@@ -100,7 +99,6 @@ export async function startFilePicker(context: BrowserContext, endpoint: string)
     }
   })
   server.requestTimeout = 120_000
-  // A crashed worker can leave its socket behind. The caller holds this display's lock.
   if (process.platform !== 'win32') {
     try { if (lstatSync(endpoint).isSocket()) unlinkSync(endpoint) }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }

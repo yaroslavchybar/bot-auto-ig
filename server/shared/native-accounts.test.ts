@@ -41,7 +41,6 @@ for (const kind of ['setup', 'post', 'setup retry'] as const) {
       const page = new Proxy({}, { get() { pageReads++; throw new Error('No browser action may start') } }) as Page
       let result: Promise<unknown>
       if (owner) {
-        // Retry uses the same profile index; replace its rejected fixture candidate.
         usernames.shift()
         result = owner.next().then(value => { resolved = true; return value })
         owner.socket.send(JSON.stringify({ result: 'unavailable' }))
@@ -388,7 +387,6 @@ test('Rust owns profile locks, rename, restart cleanup and reconciliation withou
     await fs.writeFile(path.join(old, 'cookies'), 'preserve')
     const owner = await lease(native, '/profiles/lease', { profileName: 'Old' })
     expect(owner.ready.ready).toBe(true)
-    // The same SQLite protocol remains exclusive across Rust and Bun processes.
     const db = new Database(path.join(native.root, 'data/profile-locks/old.sqlite'))
     expect(() => db.exec('BEGIN IMMEDIATE')).toThrow()
     db.close()
@@ -557,13 +555,13 @@ test('posting continues after Outreach unlocks, once daily until the configured 
     await publish()
     expect(native.states[0].postSourceIds).toHaveLength(3)
     expect(native.states[0].outreachReadyMarked).toBe(true)
-    await noPost() // Already posted on this Kyiv date.
+    await noPost()
     native.states[0].postDates[2] = '2026-09-03'
     await publish()
     expect(native.states[0].postSourceIds).toHaveLength(4)
     expect(native.states[0].outreachReadyMarked).toBe(true)
     native.states[0].postDates[3] = '2026-09-04'
-    await noPost() // Target reached even though another source is available.
+    await noPost()
   } finally {
     await native.stop()
   }

@@ -19,7 +19,6 @@ export type SessionConfig = typeof defaults & {
   watch_stories: boolean; warmup_topics: string[]; browse_home_feed: boolean; scroll_reels: boolean; warmup_day?: number
 }
 
-/** Only session time and enabled surfaces are configurable; engagement follows interest evidence. */
 export function sessionConfig(input: Record<string, unknown>): SessionConfig {
   const config = { ...defaults, warmup_topics: warmupTopics(input.warmup_topics),
     browse_home_feed: typeof input.browse_home_feed === 'boolean' ? input.browse_home_feed : browsingFlags.browse_home_feed, scroll_reels: typeof input.scroll_reels === 'boolean' ? input.scroll_reels : browsingFlags.scroll_reels,
@@ -54,7 +53,6 @@ const dependencies = { begin: warmupBeginRun, finish: warmupFinishRun, explore: 
   browse: runBrowseFeedSession, check: assertInstagramReady, appearance: setSessionAppearance,
   unseenStories: hasUnseenStories, now: Date.now }
 
-/** One reservation owns both phases: optional Explore warm-up, then the shared browsing flow. */
 export async function runBrowsingSession(profileId: string, automationId: string, input: Record<string, unknown>, page: Page,
   log: ActionLogger, shouldStop: StopCheck, deps = dependencies, activity?: SessionActivity,
   startupNotifications?: (session: BrowseSession, day: number, unread?: boolean) => Promise<void>): Promise<SessionResult> {
@@ -93,7 +91,6 @@ export async function runBrowsingSession(profileId: string, automationId: string
         }
         const unseenStories = config.watch_stories && await deps.unseenStories(page, session)
         log({ event: 'automation.session.daily_plan', day, activityPlan: budget.plan, activityUsed: budget.used })
-        // Explore receives part of this reservation, leaving time for the common browsing flow.
         await deps.explore(page, Math.min(deadline, deps.now() + (deadline - deps.now()) * 0.3), config, budget, log, stopped)
         return stopped() ? 'stopped' : deps.browse(page, {
           deadline, day, config, budget, unseenStories, request: { profileId, runId, date: plan.date },

@@ -24,7 +24,6 @@ type ProtectedLayoutShellProps = {
   children: ReactNode
 }
 
-// Pages that move their toolbar into the app header on desktop. Each page portals into its slot id.
 const PAGE_HEADER_SLOT_IDS: Partial<Record<string, string>> = {
   '/analytics': 'analytics-header-slot',
   '/profiles': 'profiles-header-slot',
@@ -107,8 +106,6 @@ function LayoutShell({ routeMeta, pathname, children }: ProtectedLayoutShellProp
   )
 }
 
-// Tab switch beside the Scraper title (Sources / Scrapers / Leads).
-// State lives in the URL (?tab=...) so the header and page stay in sync.
 function ScraperHeaderTabs() {
   const { search } = useLocation()
   const navigate = useNavigate()
@@ -176,8 +173,6 @@ function ProxyHeaderTabs() {
   )
 }
 
-// Shows live VNC session count next to the "Browser View" breadcrumb.
-// Mounted only on /vnc so polling pauses on other routes.
 function VncActiveCount() {
   const { sessions } = useVncSessions()
   return <span className="font-mono text-xs text-subtle-copy">[{sessions.length} live]</span>

@@ -3,7 +3,6 @@ export type LogOutcome = 'success' | 'error' | 'cancelled' | 'paused' | 'skipped
 export type LogFields = { event: string; message?: string; [key: string]: unknown }
 export type LogError = { type: string; message: string; code?: string; stack?: string }
 
-/** Canonical JSON format shared by the server, worker pipes, and Convex bridge. */
 export interface LogEntry {
   id: string
   ts: number

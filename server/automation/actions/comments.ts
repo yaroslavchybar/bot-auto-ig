@@ -5,11 +5,9 @@ import { smoothScroll } from './scroll.js'
 import { BrowseSession } from './session.js'
 import { random } from './shared.js'
 
-/** Target the comment list itself, keeping wheel input off the Reel behind the panel. */
 export function commentScrollBounds(panel: Element) {
   const view = panel.ownerDocument.defaultView!
   const candidates = new Set<Element>()
-  // Prefer the comment thread over an enclosing scrollable dialog.
   for (const comment of panel.querySelectorAll('a[href*="/c/"]')) {
     for (let node = comment.parentElement; node && panel.contains(node); node = node.parentElement)
       candidates.add(node)
@@ -29,7 +27,6 @@ export function commentScrollBounds(panel: Element) {
   return null
 }
 
-/** Read an already-open comment thread, including the thread beside a profile post. */
 export async function scrollPostComments(page: Page, panel: Locator, session: BrowseSession): Promise<void> {
   await session.wait(random(1500, 3000))
   const scrolls = Math.floor(random(2, 5))
@@ -43,7 +40,6 @@ export async function scrollPostComments(page: Page, panel: Locator, session: Br
   }
 }
 
-/** Read in short scrolls with pauses; close via X even when reading runs out of time. */
 export async function readPostComments(page: Page, comments: Locator, parent: BrowseSession): Promise<void> {
   const session = new BrowseSession(Math.min(parent.end - 2500, Date.now() + 15_000), () => parent.stopped())
   session.wait = async ms => { await parent.wait(session.timeout(ms)); session.check() }

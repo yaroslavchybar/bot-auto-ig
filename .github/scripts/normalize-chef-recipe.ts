@@ -9,7 +9,6 @@ type Manifest = {
 }
 type Recipe = { skeleton: { manifests: { relative_path: string; contents: string }[] } }
 
-// cargo-chef 0.1.78 duplicates package editions onto targets. Cargo deprecates those overrides.
 export function normalizeRecipe<T extends Recipe>(recipe: T): T {
   for (const file of recipe.skeleton.manifests) {
     const manifest = Bun.TOML.parse(file.contents) as Manifest

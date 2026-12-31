@@ -139,7 +139,6 @@ for (const scenario of [
   'seed persistence failure',
 ]) {
   test(`browser cleanup: ${scenario}`, () => {
-    // Isolate module mocks and process signal handlers from other tests.
     const output = execFileSync(
       'bun',
       [
@@ -259,7 +258,6 @@ for (const scenario of [
         assert.throws(() => lockProfile('test'), /already open/, 'keep the profile locked until launch settles')
       }
       if (timeoutCase) await pendingLaunch
-      // Model Playwright's default competing shutdown handler.
       for (const signal of ['SIGINT', 'SIGTERM']) {
         if (options.launchOptions?.['handle' + signal] !== false)
           process.once(signal, () => { void context.close() })
@@ -384,7 +382,6 @@ for (const scenario of [
         }
         if (scenario === 'clear cookies') assert.deepEqual(jar, [], 'cleared cookies must not survive on disk')
         if (scenario === 'replace cookies') assert.deepEqual(jar, cookies, 'imports must replace rather than merge old cookies')
-        // Cloak stealth wiring: persistent profile, human behavior, seed identity.
         assert.ok(String(launchOptions.userDataDir).endsWith('test'))
         assert.equal(launchOptions.humanize, inspect, 'automation patches human behavior after native hooks')
         assert.equal(launchOptions.releaseChannel, 'stable', 'launches must never inherit the preview channel')

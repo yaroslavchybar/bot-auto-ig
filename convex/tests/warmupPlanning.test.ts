@@ -48,7 +48,6 @@ test.each([
   const restDate = `2026-10-${17 + interval}`
   expect(await s.prepare()).toBe(true)
   expect((await s.state())?.nextRestDate).toBe(restDate)
-  // Changing randomness must not move a rest day that has already been scheduled.
   rng.mockReturnValue(0)
   for (let elapsed = 1; elapsed <= interval; elapsed++) {
     vi.setSystemTime(new Date(`2026-10-${17 + elapsed}T12:00:00Z`))

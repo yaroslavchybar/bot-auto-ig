@@ -11,7 +11,6 @@ import {
 
 const paths = ['claim', 'heartbeat', 'posts', 'batch', 'finish', 'accounts', 'cooldown']
 
-/** Server-only bridge. The HTTP wrapper verifies INTERNAL_API_KEY. */
 export function registerScraperRoutes(http: HttpRouter): void {
   http.route({
     path: '/api/scraper/requests/reserve',

@@ -29,7 +29,6 @@ export function initializeSentry() {
         dsn: import.meta.env.VITE_SENTRY_DSN,
         environment: import.meta.env.MODE,
         tracesSampleRate: import.meta.env.PROD ? 0.2 : 1.0,
-        // Keep the previous data collection settings when upgrading to Sentry 11.
         dataCollection: {
           userInfo: false,
           cookies: false,
@@ -54,9 +53,6 @@ export function initializeSentry() {
     })
 }
 
-/**
- * Add a navigation breadcrumb when the route changes.
- */
 export function addNavigationBreadcrumb(from: string, to: string) {
   addBreadcrumb({
     category: 'navigation',
@@ -66,9 +62,6 @@ export function addNavigationBreadcrumb(from: string, to: string) {
   })
 }
 
-/**
- * Add a breadcrumb for an outgoing API fetch call.
- */
 export function addApiBreadcrumb(method: string, url: string, statusCode?: number) {
   addBreadcrumb({
     category: 'api',
@@ -78,9 +71,6 @@ export function addApiBreadcrumb(method: string, url: string, statusCode?: numbe
   })
 }
 
-/**
- * Add a breadcrumb for WebSocket lifecycle events.
- */
 export function addWebSocketBreadcrumb(event: 'open' | 'close' | 'error', url: string) {
   addBreadcrumb({
     category: 'websocket',

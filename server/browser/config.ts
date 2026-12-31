@@ -1,14 +1,8 @@
-// Single source of truth for browser resolution.
-// The page viewport and spoofed screen stay 1366x768 (common laptop). The
-// VNC desktop is taller (960): the real window is viewport + Chrome's own
-// UI (~900px), and a desktop shorter than the window lets the toolbar slip
-// off-screen, where Chrome then remembers the bad position forever.
 export const BROWSER_WINDOW_WIDTH = 1366
 export const BROWSER_WINDOW_HEIGHT = 768
 
 export { parseProxy } from '../shared/proxy.js'
 
-// Host without credentials for error messages. Never leak proxy login.
 export function proxyHostForMessage(
   proxy: { server: string } | undefined,
 ): string {
@@ -20,9 +14,6 @@ export function proxyHostForMessage(
   }
 }
 
-// Cloak resolves the public IP through the proxy for geoip spoofing.
-// When that lookup fails the raw error is cryptic, so map it to the
-// profile and proxy host that actually failed.
 export function describeProxyLaunchError(
   profileName: string,
   proxy: { server: string } | undefined,

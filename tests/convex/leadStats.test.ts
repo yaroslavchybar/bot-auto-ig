@@ -158,7 +158,6 @@ test('backfill restarts after changes across pages even when a batch has zero ne
       await stats.flush(ctx)
     })
     expect((await read(t))?.dataRevision).toBe(1)
-    // Simulate a lost continuation; initialize must resume without double-counting.
     await t.run(async (ctx) => {
       const state = (await ctx.db.query('leadStats').unique())!
       await ctx.scheduler.cancel(state.backfillJobId!)

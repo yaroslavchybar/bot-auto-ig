@@ -11,13 +11,11 @@ export type WarmupPlan = {
 	maxMinutes: number;
 };
 
-/** Default daily budget. */
 export const DEFAULT_WARMUP_PLAN: WarmupPlan = {
 	minMinutes: browsingDefaults.warmup_min_minutes,
 	maxMinutes: browsingDefaults.warmup_max_minutes,
 };
 
-/** UTC date key (YYYY-MM-DD) for "today" counters. */
 export function todayDate(now: number = Date.now()): string {
 	return new Date(now).toISOString().slice(0, 10);
 }
@@ -28,9 +26,7 @@ function planNumber(value: unknown, fallback: number): number {
 		: fallback;
 }
 
-/** Read the editable warm-up plan from a warm-up node config. */
 export function planFromConfig(config: Record<string, unknown>): WarmupPlan {
-	// Match the minimum allowed by the node inputs.
 	const minMinutes = Math.max(
 		1,
 		planNumber(config.warmup_min_minutes, DEFAULT_WARMUP_PLAN.minMinutes),
@@ -44,7 +40,6 @@ export function planFromConfig(config: Record<string, unknown>): WarmupPlan {
 	};
 }
 
-/** Minutes assigned once per UTC day. */
 export function randomMinutes(plan: WarmupPlan): number {
 	return plan.minMinutes + Math.random() * Math.max(0, plan.maxMinutes - plan.minMinutes);
 }
@@ -54,7 +49,6 @@ function scheduleRestDay(date: string): string {
   return todayDate(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000);
 }
 
-/** Draw today's budget once, before a browser is needed; do not reserve session time. */
 export async function ensureDailyPlan(ctx: MutationCtx, profileId: Id<'profiles'>, plan: WarmupPlan, now: number) {
   const date = todayDate(now);
   const state = await ctx.db.query('warmupStates').withIndex('by_profile', q => q.eq('profileId', profileId)).unique();
@@ -63,7 +57,6 @@ export async function ensureDailyPlan(ctx: MutationCtx, profileId: Id<'profiles'
   let nextRestDate = state?.nextRestDate;
   let restDay = false;
   if (day > 7) {
-    // A saved zero-minute day is already a rest; keep the next one at least five days away.
     nextRestDate ??= scheduleRestDay(state?.todayMinutes === 0 ? state.date : date);
     restDay = date >= nextRestDate;
     if (restDay) nextRestDate = scheduleRestDay(date);

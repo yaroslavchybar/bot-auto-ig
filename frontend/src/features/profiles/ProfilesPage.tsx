@@ -17,7 +17,6 @@ import { useProfilesPage } from './hooks/useProfilesPage'
 export function ProfilesPage() {
   const s = useProfilesPage()
   const [detailsProfile, setDetailsProfile] = useState<Profile | null>(null)
-  // Desktop: search and New Profile move into the app header. Mobile: they stay above the table.
   const headerSlot = useHeaderToolbarSlot('profiles-header-slot', 360)
   return (
     <div className="relative flex h-full flex-col bg-shell text-ink">
@@ -82,8 +81,6 @@ function ProfilesContent({
   )
 }
 
-/* ── Search + New Profile (header on desktop, above table on mobile) ── */
-
 type ProfilesState = ReturnType<typeof useProfilesPage>
 
 function ProfilesToolbar({ s }: { s: ProfilesState }) {
@@ -109,8 +106,6 @@ function ProfilesToolbar({ s }: { s: ProfilesState }) {
     </div>
   )
 }
-
-/* ── Form Dialogs (Create + Edit) ── */
 
 function ProfileFormDialogs({
   isCreateOpen,
@@ -168,8 +163,6 @@ function ProfileFormDialogs({
     </>
   )
 }
-
-/* ── View Dialogs (composed) ── */
 
 interface ProfileViewDialogsProps {
   deleteProfile: Profile | null

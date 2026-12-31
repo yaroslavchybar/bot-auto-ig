@@ -34,8 +34,6 @@ pub struct Native {
 }
 impl Native {
     pub async fn shutdown(&self) -> Result<()> {
-        // Stop producers and supervised workers while inline login cleanup drains.
-        // Its acknowledgement and job drain share one budget below the parent's 60s limit.
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
         let (_, _, result) = tokio::join!(
             self.accounts.shutdown(deadline),

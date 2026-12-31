@@ -2,7 +2,6 @@ import type { BrowserContext, Page } from 'playwright-core'
 import { profilesSaveUnreadChats } from '../shared/convexClient.js'
 import logger from '../shared/logger.js'
 
-/** Read only Instagram's message badges, never conversation contents or notification counts. */
 export function unreadChatsFromDocument(doc: Document): number | null {
   const view = doc.defaultView!
   const visible = (node: Element) => {
@@ -30,12 +29,10 @@ export function unreadChatsFromDocument(doc: Document): number | null {
     return value === null ? [] : [value]
   })
   if (badges.length) return values.length === badges.length ? unique(values) : null
-  // A loaded Messages navigation control without a badge means zero. Missing UI is unknown.
   return [...doc.querySelectorAll('a[href^="/direct/"]')]
     .some(node => visible(node) && node.querySelector('svg[aria-label="Messages"]')) ? 0 : null
 }
 
-/** Best effort and bounded: failures must never block browser cleanup or erase the last count. */
 export async function saveUnreadChatsAtClose(context: BrowserContext, profileId: string,
   deps = { save: profilesSaveUnreadChats }): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -44,7 +41,6 @@ export async function saveUnreadChatsAtClose(context: BrowserContext, profileId:
       const url = new URL(page.url())
       if (!['instagram.com', 'www.instagram.com'].includes(url.hostname)
         || /^\/(?:accounts|challenge|checkpoint)(?:\/|$)/.test(url.pathname)) continue
-      // Playwright serializes the reader together with its document argument.
       const checkedAt = Date.now()
       const count = await page.evaluate(`(${unreadChatsFromDocument.toString()})(document)`) as number | null
       if (count === null) continue

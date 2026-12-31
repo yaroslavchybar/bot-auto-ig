@@ -39,7 +39,6 @@ function createClock(interval: number) {
 const clocks = new Map<number, ReturnType<typeof createClock>>()
 const inactiveSubscribe = () => () => {}
 
-// Consumers with the same interval share one timer, suspended in hidden tabs.
 export function useNow(interval = 30_000, enabledUntil = Infinity): number {
   const [startedAt] = useState(Date.now)
   let clock = clocks.get(interval)

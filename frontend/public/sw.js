@@ -1,4 +1,3 @@
-// Retire the previously installed offline worker. New installs do not register one.
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting())
 })

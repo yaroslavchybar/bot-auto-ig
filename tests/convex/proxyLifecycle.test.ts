@@ -10,7 +10,6 @@ test('unchanged endpoints reject limits below usage and allow the exact assignme
   const saved = await t.mutation(api.proxies.create, { name: 'Shared', ...endpoint, maxProfiles: 2 })
   await seedProfile(t, { name: 'A', ...endpoint })
   await seedProfile(t, { name: 'B', ...endpoint })
-  // An equivalent spelling must follow the unchanged-endpoint branch too.
   const update = { id: saved!._id, name: 'Renamed', proxy: 'http://user:pass@HOST:8080/', proxyType: 'http' }
   await expect(t.mutation(api.proxies.update, { ...update, maxProfiles: 1 }))
     .rejects.toThrow(/Profile limit is too small/)
@@ -37,7 +36,6 @@ test('proxy edits atomically update all assigned profiles and retain their usage
   const t = createConvexTest()
   const saved = await t.mutation(api.proxies.create, { name: 'Shared', ...endpoint, maxProfiles: 2 })
   const first = await seedProfile(t, { name: 'A', ...endpoint })
-  // Existing unnormalized rows must also follow edits.
   const second = await insertDoc(t, 'profiles', { name: 'B', ...endpoint, inUse: false, createdAt: 1 })
   await t.mutation(api.proxies.update, {
     id: saved!._id, name: 'Shared', proxy: 'socks5://host:1080:user:new', proxyType: 'socks5', maxProfiles: 2,
@@ -59,7 +57,6 @@ test('connection changes are rejected while assigned profiles run', async () => 
     id: saved._id, name: saved.name, proxy: 'http://other:8080', proxyType: 'http',
   })).rejects.toThrow(/Stop assigned profiles/)
   expect((await t.query(api.proxies.listPage, { search: '', cursor: null, pageSize: 100 })).page).toMatchObject([{ proxy: 'http://user:pass@host:8080' }])
-  // Cosmetic edits remain available.
   await t.mutation(api.proxies.update, { id: saved._id, name: 'Renamed', ...endpoint })
 })
 

@@ -52,15 +52,13 @@ impl PointerInput {
     fn button(&self) -> Result<Option<u8>> {
         match (&self.wheel, self.back) {
             (Some(direction), false) => Ok(Some(direction.button())),
-            (None, true) => Ok(Some(8)), // XButton1: browser Back.
+            (None, true) => Ok(Some(8)),
             (None, false) => Ok(None),
             _ => Err(Failure::invalid("Conflicting pointer actions")),
         }
     }
 }
 
-// Chrome's client area contains the toolbar above the viewport. Use real X11
-// geometry, not fingerprint-spoofed screen coordinates or a fixed toolbar inset.
 #[cfg(any(target_os = "linux", test))]
 fn coordinates(position: &Position, width: u16, height: u16) -> Result<(i16, i16)> {
     let Position {
@@ -91,7 +89,6 @@ fn coordinates(position: &Position, width: u16, height: u16) -> Result<(i16, i16
             "Browser viewport does not fit its window",
         ));
     }
-    // Human curves can briefly overshoot. Keep the native pointer over content.
     let px = (x * scale).round().clamp(0.0, f64::from(width) - 1.0);
     let py = (top.max(0.0) + y * scale)
         .round()
@@ -135,7 +132,6 @@ pub async fn upgrade(
                         }
                         continue;
                     };
-                    // Never redirect an old connection to a newly reused display port.
                     state.check_session(&session, false).await?;
                     let input: PointerInput = serde_json::from_str(&input)?;
                     let button = input.button()?;
@@ -249,7 +245,6 @@ impl Pointer {
         Ok(())
     }
 
-    // Queue release before waiting for acknowledgements, so failed input never holds a button.
     fn button_click(&mut self, button: u8) -> Result<()> {
         use x11rb::{
             connection::Connection,
@@ -262,7 +257,6 @@ impl Pointer {
         let release = connection
             .xtest_fake_input(xproto::BUTTON_RELEASE_EVENT, button, 0, self.root, 0, 0, 0)
             .map_err(unavailable)?;
-        // Queue release before waiting for acknowledgements, including a rejected press.
         press.check().map_err(unavailable)?;
         release.check().map_err(unavailable)?;
         connection.flush().map_err(unavailable)?;

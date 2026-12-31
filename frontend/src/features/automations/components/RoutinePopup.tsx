@@ -39,7 +39,6 @@ import {
 } from './RoutineFields'
 import { cn } from '@/lib/utils'
 
-// Tabs in display order. Profiles shows live status, so it has no save footer.
 const tabs = [
   { id: 'general', label: 'General', icon: Settings2 },
   { id: 'warmup', label: 'Warm-up', icon: Flame },
@@ -51,7 +50,6 @@ const tabs = [
 
 type TabId = (typeof tabs)[number]['id']
 
-// Creates or edits an automation. Settings save together; the Profiles tab updates live on its own.
 export function RoutinePopup({
   automation,
   onClose,
@@ -79,11 +77,9 @@ export function RoutinePopup({
     automation?.status === 'running' ||
     automation?.status === 'pending'
   const formDisabled = locked || saving
-  // Compares the current values with the starting values to detect unsaved changes.
   const snapshot = JSON.stringify({ name, modelIds, policy })
   const [savedSnapshot] = useState(snapshot)
   const dirty = snapshot !== savedSnapshot
-  // The first reason the automation cannot be saved yet. The footer shows it next to the disabled button.
   const blocker = !name.trim()
     ? 'Add a name'
     : modelIds.length !== 1
@@ -99,13 +95,11 @@ export function RoutinePopup({
 
   const change = <K extends keyof RoutinePolicy>(key: K, value: RoutinePolicy[K]) =>
     setPolicy((p) => ({ ...p, [key]: value }))
-  // Reads an activity setting, falling back to its default when it has never been saved.
   const num = (key: BrowsingNumberKey) => Number(policy.activity[key] ?? browsingNumbers[key].default)
   const flag = (key: BrowsingFlagKey) => Boolean(policy.activity[key] ?? browsingFlags[key])
   const setActivity = (patch: Record<string, number | boolean | string>) =>
     change('activity', { ...policy.activity, ...patch })
 
-  // Plain-English summaries shown at the top of the Warm-up and Outreach tabs.
   const [postsMin, postsMax] = warmupPostRange(policy)
   const warmupSummary = `Browse ${span(num('warmup_min_minutes'), num('warmup_max_minutes'))} min a day in ${span(num('session_min_minutes'), num('session_max_minutes'))} min sessions, resting ${span(num('rest_min_minutes'), num('rest_max_minutes'))} min between them. Outreach starts from day 8 with ${OUTREACH_MIN_POSTS} posts. Posting continues to the ${span(postsMin, postsMax)} post target.`
   const followingSummary = policy.followingEnabled !== false
@@ -118,7 +112,6 @@ export function RoutinePopup({
     ? `${followingSummary} ${dmSummary}`
     : 'Off. No outreach follows or DMs.'
 
-  // Binds a min/max activity pair. Bounds come from the two settings' definitions.
   const rangeSetting = (label: string, minKey: BrowsingNumberKey, maxKey: BrowsingNumberKey, unit?: string) => (
     <RangeField
       id={minKey}
@@ -133,7 +126,6 @@ export function RoutinePopup({
       onChange={(min, max) => setActivity({ [minKey]: min, [maxKey]: max })}
     />
   )
-  // Binds a min/max pair stored on the routine itself, such as the post target.
   const routineRange = (
     id: string,
     label: string,
@@ -156,7 +148,6 @@ export function RoutinePopup({
       }}
     />
   )
-  // Binds an integer stored on the routine itself, such as the daily DM cap.
   const routineNumber = (
     id: string,
     label: string,
@@ -172,7 +163,6 @@ export function RoutinePopup({
     />
   )
 
-  // Validates the routine, then creates or updates the automation and closes the dialog.
   async function save() {
     if (!canSave) return
     setSaving(true)
@@ -189,7 +179,6 @@ export function RoutinePopup({
     }
   }
 
-  // Cmd/Ctrl+S saves settings; Profiles updates live without saving.
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
       event.preventDefault()
@@ -492,7 +481,6 @@ export function RoutinePopup({
   )
 }
 
-// Formats a min/max pair for summaries, such as "5–10" or "9". Shows ? while a value is empty.
 function span(min: number, max: number) {
   if (!Number.isFinite(min) || !Number.isFinite(max)) return '?'
   return min === max ? String(min) : `${min}–${max}`

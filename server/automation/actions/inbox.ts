@@ -4,8 +4,6 @@ import { smoothScroll } from './scroll.js'
 import { BrowseSession } from './session.js'
 import { clickAction } from './action-locator.js'
 
-// DMs via the sidebar Messages button. List level only: scroll a little,
-// read, never open a thread (no read receipts).
 export async function openDMs(page: Page, log: ActionLogger, session = new BrowseSession()): Promise<boolean> {
   const sleep = session.wait
   session.check()

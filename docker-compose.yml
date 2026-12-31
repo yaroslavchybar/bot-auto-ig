@@ -33,8 +33,6 @@ services:
       - SERVER_PORT=3001
       - WEBRTC_PUBLIC_IP=127.0.0.1
       - SPOOFER_URL=http://spoofer:3002/variants
-      # Same persisted-cache reasoning as prod: the 70MB GeoIP db and the
-      # browser binary survive container recreates.
       - CLOAKBROWSER_CACHE_DIR=/app/data/.cloakbrowser
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
       - TELEGRAM_BOT_USERNAME=${TELEGRAM_BOT_USERNAME}
@@ -42,7 +40,6 @@ services:
     restart: unless-stopped
     depends_on:
       - spoofer
-    # Browser workers finish cleanup before the native controller exits.
     stop_grace_period: 90s
 
   frontend:

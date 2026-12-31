@@ -1,4 +1,3 @@
-# Logs
 *.log
 bun-debug.log*
 yarn-debug.log*
@@ -11,7 +10,6 @@ dist
 dist-ssr
 *.local
 
-# Editor directories and files
 .vscode/*
 !.vscode/extensions.json
 .idea

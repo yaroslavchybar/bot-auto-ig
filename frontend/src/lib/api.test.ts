@@ -75,7 +75,7 @@ test('cancel and timeout both stop waiting for a stalled auth token', async () =
 test('request timeout stays active while the response body is loading', async () => {
   const server = createServer((_req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' })
-    res.write('{') // headers arrive, but the body never finishes
+    res.write('{')
   }).listen(0, '127.0.0.1')
   await new Promise<void>((resolve) => server.once('listening', resolve))
   try {

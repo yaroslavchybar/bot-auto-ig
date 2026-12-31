@@ -30,7 +30,6 @@ test('profile loading distinguishes unavailable pages from valid, hidden and sti
         async waitFor({ timeout }: { timeout: number }) {
           assert.equal(timeout, 1234);
           waited = true;
-          // The notice may arrive only after DOMContentLoaded.
           document.body.innerHTML = content;
           if (!await this.isVisible()) throw new Error('Profile loading timed out');
         }
@@ -68,7 +67,6 @@ test('private request cleanup prefers visible dialog confirmations without block
           : layout === 'unrelated-dialog' ? '<div role="dialog"><button>Close</button></div>'
           : layout === 'hidden-dialog' ? '<div role="dialog" hidden><button id="hidden-confirm">Unfollow</button></div>'
           : layout === 'hidden-dialog-button' ? '<div role="dialog"><button id="hidden-confirm" hidden>Unfollow</button></div>' : '';
-        // A later page button must lose to a visible dialog confirmation.
         document.body.insertAdjacentHTML('beforeend', dialog + '<button id="page-confirm">Cancel request</button>');
       };
       class Fields {

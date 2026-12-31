@@ -67,7 +67,6 @@ test.each(['unfinished', 'invalid posts', 'pending'])('returning to a model does
   const { t, model, profile, enroll } = await setup(3, 3)
   const state = (await enroll())!
   await t.mutation(api.profiles.mutations.bulkRemoveFromModel, { profileIds: [profile._id], modelId: model._id })
-  // An already detached setup may carry stale completion or an uncertain action.
   await t.run(ctx => ctx.db.patch(state._id, {
     postSourceIds: ['p1', 'p2', 'p3'],
     postDates: reason === 'invalid posts' ? [] : ['2026-09-25', '2026-09-26', '2026-09-27'],
@@ -75,7 +74,6 @@ test.each(['unfinished', 'invalid posts', 'pending'])('returning to a model does
     ...(reason === 'pending' ? { pending: { kind: 'post' as const, sourceId: 'p4', date: '2026-09-28' } } : {}),
   }))
   if (reason === 'pending') {
-    // Membership changes correctly reject uncertain actions, preserving the false flag.
     await expect(t.mutation(api.profiles.mutations.bulkAddToModel, { profileIds: [profile._id], modelId: model._id }))
       .rejects.toThrow('Resolve the pending')
   } else {
@@ -93,7 +91,6 @@ test('reconfirming completed setup repairs a previously cleared readiness flag',
   })
   const saved = (await t.query(internal.modelSetup.modelSetupListInternal, {}))[0]
   await t.run(ctx => ctx.db.patch(profile._id, { outreachReady: false }))
-  // Native setup repeats this confirmation when the profile flag disagrees with saved setup.
   await t.mutation(internal.modelSetup.modelSetupPatchInternal, { ...args,
     patch: { outreachReadyMarked: true }, clear: ['error'],
   })

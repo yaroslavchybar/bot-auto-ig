@@ -18,7 +18,6 @@ export function TelegramLoginPageContainer() {
   const [config, setConfig] = useState<AuthConfig | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // Deep-link login: token + links for the Telegram app jump.
   const [appLink, setAppLink] = useState<AppLink | null>(null)
   const [isWaitingApp, setIsWaitingApp] = useState(false)
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -40,7 +39,6 @@ export function TelegramLoginPageContainer() {
 
   useEffect(() => stopAppPoll, [])
 
-  // Load auth config (bot username + availability).
   useEffect(() => {
     let cancelled = false
     ;(async () => {
@@ -60,8 +58,6 @@ export function TelegramLoginPageContainer() {
     }
   }, [authFetch])
 
-  // App-open login: jump straight into the Telegram app (no browser tab).
-  // The user taps START in the bot; the poll below picks up the confirmation.
   const handleAppLogin = async () => {
     stopAppPoll()
     const attempt = new AbortController()
@@ -95,10 +91,8 @@ export function TelegramLoginPageContainer() {
       }
       setAppLink(link)
       setIsWaitingApp(true)
-      // tg:// opens the native app directly; the t.me link below is the fallback.
       window.location.href = `tg://resolve?domain=${encodeURIComponent(link.bot)}&start=${encodeURIComponent(link.token)}`
       let attempts = 0
-      // Schedule the next poll only after this one finishes; responses cannot overlap.
       const pollLogin = async () => {
         if (!current()) return
         attempts++
@@ -128,9 +122,7 @@ export function TelegramLoginPageContainer() {
             setAppLink(null)
             return
           }
-        } catch {
-          // Transient network blip: keep polling until the token expires.
-        }
+        } catch {}
         if (!current()) return
         if (attempts >= MAX_POLL_ATTEMPTS) {
           stopAppPoll()

@@ -1,7 +1,6 @@
 import type { Doc } from './_generated/dataModel'
 import type { QueryCtx } from './_generated/server'
 
-/** Assignment is stored; the linked profile owns the current browser connection. */
 export function connectionStatus(account: Doc<'igAccounts'>, profile: Doc<'profiles'> | null) {
   if (!account.profileId || !['assigned', 'connected'].includes(account.status))
     return account.status

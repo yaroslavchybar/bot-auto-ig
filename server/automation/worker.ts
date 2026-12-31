@@ -45,7 +45,6 @@ function isTruncatedSnapshot(snapshot: RuntimeSnapshot): boolean {
   return !!snapshot && !!snapshot.truncated
 }
 
-/** Local prefilter; the server still authorizes each session and DM. */
 export function routineMayRun(snapshot: RuntimeSnapshot, profileId: string, now = Date.now()): boolean {
   if (snapshot?.profiles?.find(profile => profile.id === profileId)?.paused) return false
   const state = snapshot?.progress?.find(row => row.profileId === profileId)
@@ -76,7 +75,6 @@ async function expandedRuntimeSnapshot(
   }
 }
 
-/** Owns the live runtime snapshot and detects configuration changes. */
 class RuntimeMonitor {
   private readonly subscription: ReturnType<typeof watchRoutineRuntime>
   private initialized = false
@@ -284,7 +282,6 @@ export async function runAutomation(
     if (!profiles.length)
       log({ event: 'automation.worker.available_profiles_in_the_selected', message: 'No available profiles in the selected lists; returning to scheduler' })
 
-    // Rust schedules the next worker after this ready queue is drained.
     const ready = profiles.filter(profile => routineMayRun(latestRuntime, profile.id))
     for (const profile of orderProfileQueue(ready)) {
       shutdownSignal.throwIfAborted()
@@ -293,7 +290,6 @@ export async function runAutomation(
     }
 
     if (monitor.isActive()) {
-      // Rust owns scheduling, including a fresh sweep of any unobserved tail pages.
       await event('worker_waiting', { automationId })
       return
     }
@@ -308,11 +304,6 @@ export async function runAutomation(
   }
 }
 
-/**
- * One JSON payload on the first stdin line, then an open channel: later
- * `stop` lines abort the run through the lifecycle, exactly like SIGTERM.
- * (Signals don't reach detached children on Windows, stdin always does.)
- */
 function readCommandInput(): Promise<string> {
   return new Promise<string>((resolve, reject) => {
     let pending = ''

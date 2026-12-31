@@ -52,15 +52,12 @@ export async function runtimeRequest<T>(route: string, options: RequestInit = {}
   return response.json() as Promise<T>
 }
 
-/** A managed server starts the native controller directly; local development starts one helper. */
 export async function startRuntime(): Promise<void> {
   if (process.env.RUNTIME_MANAGED === '1') return
   try {
     await runtimeRequest('/health', { signal: AbortSignal.timeout(1000) })
     return
-  } catch {
-    /* start locally */
-  }
+  } catch {}
   const root = resolveProjectRoot(import.meta.url)
   const name = process.platform === 'win32' ? 'ig-runtime.exe' : 'ig-runtime'
   const binary =
@@ -87,9 +84,7 @@ export async function startRuntime(): Promise<void> {
     try {
       await runtimeRequest('/health', { signal: AbortSignal.timeout(1000) })
       return
-    } catch {
-      /* retry startup */
-    }
+    } catch {}
     await new Promise((resolve) => setTimeout(resolve, 100))
   }
   throw new Error('Rust runtime startup timed out')

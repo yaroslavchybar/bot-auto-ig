@@ -46,7 +46,6 @@ impl Offer {
         if self.id != display.id {
             return Err(Failure::missing("Display session ended"));
         }
-        // A display's owner is immutable for the lifetime of this helper.
         if self.control && display.automation_id != "manual" {
             return Err(crate::native::profiles::conflict(
                 "Agent controls this session",
@@ -59,7 +58,6 @@ impl Offer {
     }
 }
 
-// Only the authenticated API may start capture. Bind to the lease ID, never just the recycled port.
 pub(super) async fn offer(
     Services(native): Services,
     DisplayPort(port): DisplayPort,

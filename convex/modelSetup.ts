@@ -120,7 +120,6 @@ export const modelSetupPatchInternal = internalMutation({
   },
 })
 
-/** Resolve one uncertain Instagram action exactly once after a human checks the account. */
 export const modelSetupReconcileInternal = internalMutation({
   args: {
     profileId: v.id('profiles'),

@@ -171,7 +171,7 @@ test.each([false, true])('browser actions are guarded per profile, including bef
   mocks.apiFetch.mockImplementation(path => path.includes('/A/') ? first.promise : second.promise)
   view = mount()
   await view.render(<Probe />)
-  mocks.apiFetch.mockClear() // Ignore the mount's runtime reconciliation request.
+  mocks.apiFetch.mockClear()
   let a!: Promise<void>, b!: Promise<void>
   await act(async () => {
     a = state.toggleUsing({ id: 'A', name: 'A', inUse })

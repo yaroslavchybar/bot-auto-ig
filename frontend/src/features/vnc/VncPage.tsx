@@ -23,8 +23,6 @@ export function VncPage() {
   )
 }
 
-/* ── Session grid ── */
-
 function VncSessionGrid({
   sessions,
   onSelect,

@@ -56,7 +56,6 @@ async fn stop(child: &mut Child) {
 }
 
 impl Api {
-    // The lease spans both the request and any cancellation acknowledgement.
     pub async fn command_lease(&self) -> Result<Option<Arc<()>>> {
         let Some(pool) = &self.commands else {
             return Ok(None);
@@ -70,7 +69,6 @@ impl Api {
             if child.try_wait()?.is_none() {
                 return Ok(Some(pool.users.clone()));
             }
-            // A replacement must never confirm cancellation for its predecessor.
             if Arc::strong_count(&pool.users) > 1 {
                 return Err(unavailable());
             }

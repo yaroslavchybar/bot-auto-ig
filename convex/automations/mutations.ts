@@ -58,7 +58,6 @@ export const create = mutation({
 			routine: args.routine,
 			description: args.description,
 			modelIds,
-			// New automations start disabled; enabling is an explicit action.
 			isActive: false,
 			status: "idle",
 			createdAt: now,
@@ -82,7 +81,6 @@ export const update = mutation({
 		const existing = await ctx.db.get(id);
 		if (!existing) throw new DomainError('NOT_FOUND', "Automation not found");
 
-		// Can only update idle/pending automations (not running)
 		if (existing.status === "running" || (existing.routine && (existing.isActive || existing.status === 'pending'))) {
 			throw new DomainError('CONFLICT', "Disable the automation and wait for the current session to stop before editing");
 		}
@@ -127,7 +125,6 @@ export const remove = mutation({
 		const automation = await ctx.db.get(args.id);
 		if (!automation) throw new DomainError('NOT_FOUND', "Automation not found");
 
-		// Can't delete running automations
 		if (automation.status === "running" || (automation.routine && (automation.isActive || automation.status === 'pending'))) {
 			throw new DomainError('CONFLICT', "Disable the automation and wait for the current session to stop before deleting");
 		}
@@ -164,10 +161,6 @@ export const duplicate = mutation({
 	},
 });
 
-// ═══════════════════════════════════════════════════════════════════
-// ACTIVE TOGGLE
-// ═══════════════════════════════════════════════════════════════════
-
 export const setActive = mutation({
 	args: {
 		id: v.id("automations"),
@@ -186,7 +179,6 @@ export const setActive = mutation({
         }
 		await ctx.db.patch(args.id, {
 			isActive: args.isActive,
-            // A sleeping routine has no worker left to acknowledge a stop.
             ...(automation.routine && !args.isActive && automation.status === 'pending'
               ? { status: 'cancelled' as const, completedAt: Date.now() } : {}),
 			updatedAt: Date.now(),
@@ -194,10 +186,6 @@ export const setActive = mutation({
 		return await ctx.db.get(args.id);
 	},
 });
-
-// ═══════════════════════════════════════════════════════════════════
-// EXECUTION MUTATIONS
-// ═══════════════════════════════════════════════════════════════════
 
 async function startAutomation(ctx: any, args: { id: any }) {
 	const automation = await ctx.db.get(args.id);
@@ -207,7 +195,6 @@ async function startAutomation(ctx: any, args: { id: any }) {
 		throw new DomainError('CONFLICT', "Automation is already running");
 	}
 
-	// If already pending, just return
 	if (automation.status === "pending") {
 		return automation;
 	}
@@ -233,7 +220,6 @@ async function updateAutomationStatus(ctx: any, args: UpdateStatusArgs) {
 
 	if (args.error !== undefined) patch.error = args.error;
 
-	// Set timestamps based on status
 	if (args.status === "running" && !existing.startedAt) {
 		patch.startedAt = Date.now();
 	}
@@ -262,8 +248,6 @@ export const updateStatusInternal = internalMutation({
 export const reconcileInterruptedInternal = internalMutation({
   args: { cursor: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    // Scan status rows in bounded pages, then select recovery candidates in memory.
-    // Carry the cursor past unchanged waiting routines and genuine failures.
     const batchSize = 100;
     const now = Date.now();
     const restartError = 'Server restarted during execution';
@@ -275,8 +259,6 @@ export const reconcileInterruptedInternal = internalMutation({
       (automation.status === 'pending' && automation.isActive !== true) ||
       (automation.status === 'failed' && automation.routine && automation.error === restartError));
     for (const automation of interrupted) {
-      // Account progress persists. The scheduler decides when
-      // the next session is allowed after budgets and cooldowns are restored.
       await ctx.db.patch(automation._id, {
         status: automation.isActive === true ? 'pending' : 'cancelled',
         error: undefined,
@@ -285,8 +267,6 @@ export const reconcileInterruptedInternal = internalMutation({
         updatedAt: now,
       });
     }
-    // Called only after orphan workers are stopped. Charge interrupted reserved time
-    // conservatively, then release it so other sessions can continue today.
     const activeWarmups = await ctx.db.query('warmupStates').withIndex('by_active_run', q => q.gt('activeRun.id', undefined)).take(batchSize);
     for (const state of activeWarmups) {
       if (!state.activeRun) continue;
@@ -294,7 +274,6 @@ export const reconcileInterruptedInternal = internalMutation({
       await recordActivity(ctx, state.date, { warmupMinutes: usedMinutes - (state.minutesUsedToday ?? 0) });
       await ctx.db.patch(state._id, {
         minutesUsedToday: usedMinutes,
-        // Interrupted input is uncertain; do not repeat today's engagement after recovery.
         ...(state.activityPlan ? { activityUsed: { ...state.activityPlan,
           reels: state.activityUsed?.reels ?? 0, stories: state.activityUsed?.stories ?? 0 } } : {}),
         nextRunAt: Math.ceil(Math.max(state.nextRunAt ?? 0, now + state.activeRun.restMinutes * 60_000)),

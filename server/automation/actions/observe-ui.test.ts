@@ -80,7 +80,6 @@ test('locator composition, frames, arrays and original Cloak options retain obse
       await targets[0].click(options).catch(error => assert.equal(error,s.failure));
       stop(); stop();
       assert.equal(p.locator,original.locator); assert.equal(p.mouse.wheel,original.wheel); assert.equal(s.frame.getByRole,original.getByRole);
-      // Retained locator references also become passive after the lease ends.
       const previousFailure=s.failure; s.fail('click');
       await targets[0].click().catch(error=>{assert.equal(error,s.failure);assert.notEqual(error,previousFailure)});
     });

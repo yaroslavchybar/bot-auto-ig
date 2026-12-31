@@ -6,7 +6,6 @@ import { recordActivity } from '../analyticsActivity'
 import { proxyKey } from '../../server/shared/proxy'
 import { proxyCountryZones } from '../proxyCountryZones'
 
-/** Plan before browser launch; session reservations remain owned by beginRunInternal. */
 export const prepareDayInternal = internalMutation({
   args: { profileId: v.id('profiles'), minMinutes: v.number(), maxMinutes: v.number() },
   handler: async (ctx, args) => {
@@ -22,7 +21,6 @@ export const prepareDayInternal = internalMutation({
   },
 })
 
-/** Assign today's budget once and reserve one session, capped by remaining time. */
 export const beginRunInternal = internalMutation({
   args: {
     profileId: v.id('profiles'), automationId: v.string(), runId: v.string(),
@@ -78,7 +76,6 @@ export const beginRunInternal = internalMutation({
   },
 })
 
-/** Finish the reservation once. Late results never consume the next day's budget. */
 export const finishRunInternal = internalMutation({
   args: { profileId: v.id('profiles'), runId: v.string(), date: v.string(), minutes: v.number(), activity: v.optional(warmupActivityValidator) },
   handler: async (ctx, args) => {
@@ -93,10 +90,8 @@ export const finishRunInternal = internalMutation({
     const usedMinutes = Math.min(state.todayMinutes, (state.minutesUsedToday ?? 0) + minutes)
     const activityUsed = { ...emptyWarmupActivity(), ...state.activityUsed }
     for (const key of Object.keys(activityUsed) as Array<keyof typeof activityUsed>) {
-      // Follow attempts were already persisted before their browser clicks.
       if (key === 'follows') continue
       const completed = activityUsed[key] + (args.activity?.[key] ?? 0)
-      // Stories and Reels have time limits; their actual view counts have no daily ceiling.
       activityUsed[key] = key === 'stories' || key === 'reels' ? completed : Math.min(state.activityPlan?.[key] ?? 0, completed)
     }
     await recordActivity(ctx, args.date, { warmupMinutes: usedMinutes - (state.minutesUsedToday ?? 0) })
@@ -111,7 +106,6 @@ export const finishRunInternal = internalMutation({
   },
 })
 
-/** Claim a topic follow before clicking; retries or uncertain clicks cannot exceed the daily ramp. */
 export const beginFollowInternal = internalMutation({
   args: { profileId: v.id('profiles'), runId: v.string(), date: v.string(), username: v.string() },
   handler: async (ctx, args) => {
@@ -134,7 +128,6 @@ export const beginFollowInternal = internalMutation({
   },
 })
 
-/** Stop new follows for the UTC day while leaving ordinary browsing and likes available. */
 export const pauseFollowsInternal = internalMutation({
   args: { profileId: v.id('profiles'), date: v.string(), reason: v.string() },
   handler: async (ctx, args) => {

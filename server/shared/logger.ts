@@ -44,7 +44,6 @@ export class LogScope {
   completed = false
 
   constructor(readonly event: string, fields: Record<string, unknown>, parent = scopes.getStore()) {
-    // Timers/subscriptions can outlive the request or startup that registered them.
     if (parent?.completed) parent = undefined
     this.redactions = [...(parent?.redactions || [])]
     this.cookieRedactions = [...(parent?.cookieRedactions || [])]
@@ -63,12 +62,10 @@ export class LogScope {
 
   get error(): unknown { return this.fields.error ?? this.lastError }
 
-  /** Register account credentials before using libraries that may quote arguments in errors. */
   redact(values: string[]): void {
     this.redactions = [...new Set([...this.redactions, ...values.filter(value => value.length >= 4)])].slice(-20)
   }
 
-  /** Stored cookie jars must not evict account credentials from the shared request scope. */
   redactCookies(values: string[]): void {
     this.cookieRedactions = [...new Set([...this.cookieRedactions, ...values.filter(value => value.length >= 4)])].slice(-20)
   }
@@ -90,7 +87,6 @@ export class LogScope {
     if (this.notes.length > 20) this.notes.shift()
   }
 
-  /** Handled action failures stay visible without changing the owning operation's outcome. */
   diagnostic(fields: LogFields): void {
     const clean = this.safeFields(fields)
     this.diagnosticCount++
@@ -136,14 +132,12 @@ export function addLogContext(fields: Record<string, unknown>): void {
 export function redactLogValues(...values: string[]): void { scopes.getStore()?.redact(values) }
 export function redactCookieLogValues(...values: string[]): void { scopes.getStore()?.redactCookies(values) }
 
-/** Emit actionable failures immediately, even when the caller can recover and continue. */
 export function logDiagnostic(fields: LogFields): void {
   const scope = scopes.getStore()
   if (scope && !scope.completed) scope.diagnostic(fields)
   else emit('error', { ...(scope ? scope.safeFields(fields) : fields), event: fields.event, outcome: 'error', operationId: randomUUID() })
 }
 
-/** Emit once when a request/job finishes; nested operations keep the same request ID. */
 export async function logOperation<T>(event: string, fields: Record<string, unknown>, action: (scope: LogScope) => Promise<T>): Promise<T> {
   const scope = new LogScope(event, fields)
   return runInLogScope(scope, async () => {
@@ -161,7 +155,6 @@ const STANDARD_FIELDS = new Set(['event', 'message', 'source', 'requestId', 'ope
 function emit(level: LogLevel, fields: LogFields): void {
   const clean = sanitizeLogValue(fields, secrets) as LogFields
   const { event, message, ...rest } = clean
-  // Axiom stores context as a map so variable keys don't expand the dataset schema.
   const context = Object.fromEntries(Object.entries(rest).filter(([key]) => !STANDARD_FIELDS.has(key)))
   const entry = {
     ...Object.fromEntries(Object.entries(rest).filter(([key]) => STANDARD_FIELDS.has(key))),
@@ -186,7 +179,6 @@ function record(level: LogLevel, fields: LogFields): void {
   else emit(level, (scope ? scope.safeFields(fields) : fields) as LogFields)
 }
 
-/** Relay a child's completed event without rewriting its identity or timestamp. */
 export function ingestLogEntry(entry: LogEntry): void {
   const clean = sanitizeLogValue(entry, secrets) as LogEntry
   write(clean)

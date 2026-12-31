@@ -25,9 +25,6 @@ import { topicContentMatches, type TopicMatcher } from './topic-intent.js'
 import { engagePost } from './engagement.js'
 import { publishSessionDecision } from './session-decision.js'
 
-// Ads get scrolled past, never engaged with. Header labels are checked separately.
-// Structural markers: ad redirect links and tracking
-// query params on profile links (normal post links are always clean).
 async function isAdPost(target: Locator): Promise<boolean> {
   try {
     if (
@@ -46,7 +43,6 @@ async function isAdPost(target: Locator): Promise<boolean> {
   }
 }
 
-/** Advance just past this post, leaving the next author available for inspection. */
 async function advanceFeedPost(page: Page, target: Locator, session: BrowseSession, budget?: WarmupActivityBudget, skip = false): Promise<void> {
   publishSessionDecision(page, null)
   const box = await target.boundingBox().catch(() => null)
@@ -75,7 +71,6 @@ async function hasVideo(target: Locator): Promise<boolean> {
   }
 }
 
-// Actual clip length in seconds, 0 if unknown. Read-only metadata.
 async function videoDuration(target: Locator): Promise<number> {
   try {
     const d = await target
@@ -89,7 +84,6 @@ async function videoDuration(target: Locator): Promise<number> {
   }
 }
 
-// "You're all caught up" marker means no more feed to load.
 async function isFeedEnd(page: Page): Promise<boolean> {
   try {
     const box = await page
@@ -103,7 +97,6 @@ async function isFeedEnd(page: Page): Promise<boolean> {
   }
 }
 
-// Pick the id of a post from its permalink (/p/ or /reel/ link).
 async function postId(target: Locator): Promise<string> {
   const href = await target
     .locator('a[href^="/p/"], a[href^="/reel/"]')
@@ -113,7 +106,6 @@ async function postId(target: Locator): Promise<string> {
   return href?.match(/\/([A-Za-z0-9_-]+)\/?$/)?.[1] ?? ''
 }
 
-/** Find an unread post in view, or the lowest visible post when all were seen. */
 export async function visibleFeedPost(page: Page, seen: ReadonlySet<string>): Promise<{ locator: Locator; id: string } | null> {
   const articles = page.locator('article')
   const count = await articles.count().catch(() => 0)
@@ -148,13 +140,9 @@ async function browseHomeFeedSession(
     waitUntil: 'domcontentloaded',
     timeout: session.timeout(45_000),
   })
-  // Wheel/key input only scrolls the feed when the cursor is over page
-  // content and the address bar is blurred. Re-focus after every
-  // navigation since goto can return focus to browser chrome.
   session.check()
   await focusPageContent(page)
   await dismissPopups(page, session)
-  // Let the feed render before touching anything; humans wait for content.
   await page
     .locator('article')
     .first()
@@ -168,11 +156,9 @@ async function browseHomeFeedSession(
   const viewMax = Math.max(viewMin, numeric(config.post_view_max_seconds, 5))
   const durationMs = Math.max(1, end - start)
   const topics = warmupTopics(config.warmup_topics)
-  // Detect lack of scroll progress, including skips and already-seen posts.
   let stuckRounds = 0
   let lastPosition = ''
   let reloaded = false
-  // Permalink ids already dwelled on; never read the same post twice.
   let feedEnds = 0
   log({ event: 'automation.actions.feed.starting_feed_session_for', message: 'Starting feed session', remainingMs: end - start })
   while (!session.stopped()) {
@@ -239,8 +225,6 @@ async function browseHomeFeedSession(
     const target = visible.locator
     const targetId = visible.id
 
-    // Already read this one (Back nav landing or short scroll): nudge
-    // forward instead of dwelling on it again.
     if (targetId && seen.has(targetId)) {
       await advanceFeedPost(page, target, session, budget, true)
       continue
@@ -249,14 +233,12 @@ async function browseHomeFeedSession(
     const context = await target.evaluate(feedPostContext).catch(() => ({
       text: '', relationship: 'unknown' as const, sponsored: false,
     }))
-    // Ads remain excluded, including ads from followed authors.
     if (context.sponsored || await isAdPost(target)) {
       if (targetId) seen.add(targetId)
       await advanceFeedPost(page, target, session, budget, true)
       continue
     }
 
-    // Settle content into view before the screenshot decision or any interaction.
     await alignPostOnScreen(page, target, session)
     const related = topics.length > 0 && await matchesTopic(context, topics, session, log, target)
     if (!feedPostMatches(context, topics, related)) {
@@ -269,8 +251,6 @@ async function browseHomeFeedSession(
 
     if (targetId) seen.add(targetId)
 
-    // Quiet viewing, with longer waits for video content.
-    // Session curve: slower mid-session, faster at start/end.
     const progress = Math.min(
       1,
       Math.max(0, (Date.now() - start) / durationMs),
@@ -278,7 +258,6 @@ async function browseHomeFeedSession(
     const sessionScale = 1 + 0.5 * Math.sin(progress * Math.PI)
     let dwell: number
     if (await hasVideo(target)) {
-      // Video/reel: watch a human share of the actual clip length.
       const clip = await videoDuration(target).catch(() => 0)
       dwell =
         (clip > 0
@@ -289,8 +268,7 @@ async function browseHomeFeedSession(
     } else {
       dwell = random(viewMin, viewMax) * 1000 * sessionScale
     }
-    if (Math.random() < 0.08) dwell *= random(2, 3) // found something interesting
-    // Matched content shares the daily interaction budget from day two.
+    if (Math.random() < 0.08) dwell *= random(2, 3)
     const viewed = await viewContent(target, dwell, session)
     if (viewed && budget) budget.browsed++
     if (viewed && numeric(config.warmup_day, 1) >= 2 && budget)

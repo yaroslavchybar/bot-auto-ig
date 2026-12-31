@@ -75,7 +75,6 @@ async fn subscriptions_share_one_convex_connection_inject_auth_and_unsubscribe_o
 
 #[tokio::test]
 async fn local_bridge_cancels_subscriptions_when_its_owner_disconnects() {
-    // The full Convex protocol is exercised above; this boundary rejects unknown queries without leaking args.
     use futures_util::SinkExt;
     let owner = Subscriptions::new(Arc::new(Api::from_env().unwrap()));
     let fixture = Fixture::router(

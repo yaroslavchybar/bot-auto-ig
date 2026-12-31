@@ -28,7 +28,6 @@ export const create = mutation({
       usernames: cleanUsernames(args.usernames),
       createdAt: Date.now(),
     })
-    // Content storage uses its own stable identity.
     await ctx.db.patch(id, { contentKey: String(id) })
     return ctx.db.get(id)
   },

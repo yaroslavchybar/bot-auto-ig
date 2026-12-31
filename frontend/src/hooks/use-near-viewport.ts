@@ -6,7 +6,6 @@ type ObserverGroup = {
 }
 const groups = new Map<string, ObserverGroup>()
 
-// A single observer serves all previews; unmounting releases its element references.
 export function useNearViewport(ref: RefObject<Element | null>, rootMargin = '250px') {
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined')
   useEffect(() => {

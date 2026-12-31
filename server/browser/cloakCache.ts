@@ -22,7 +22,7 @@ function markerVersions(cacheDir: string): Set<string> {
     try {
       const version = fs.readFileSync(path.join(cacheDir, name), 'utf8').trim()
       if (version) versions.add(`chromium-${version}-pro`)
-    } catch { /* unreadable marker */ }
+    } catch {}
   }
   return versions
 }
@@ -32,9 +32,9 @@ function configuredBinaryDirectories(cacheDir: string): Set<string> {
   const configuredPath = (process.env.CLOAKBROWSER_BINARY_PATH || '').trim()
   if (configuredPath) {
     const cacheRoots = new Set([path.resolve(cacheDir)])
-    try { cacheRoots.add(fs.realpathSync(cacheDir)) } catch { /* cache may not exist yet */ }
+    try { cacheRoots.add(fs.realpathSync(cacheDir)) } catch {}
     const binaryPaths = new Set([path.resolve(configuredPath)])
-    try { binaryPaths.add(fs.realpathSync(configuredPath)) } catch { /* keep the configured path too */ }
+    try { binaryPaths.add(fs.realpathSync(configuredPath)) } catch {}
     for (const root of cacheRoots) {
       for (const binaryPath of binaryPaths) {
         const relative = path.relative(root, binaryPath)
@@ -106,12 +106,10 @@ export function pruneOldCloakBrowsers(cacheDir: string = cloakCacheDir(), keep =
         const stat = fs.lstatSync(path.join(cacheDir, name))
         mtimeMs = stat.mtimeMs
         isDirectory = stat.isDirectory()
-      } catch { /* unreadable counts as oldest */ }
+      } catch {}
       return { name, mtimeMs, isDirectory, version: parsedVersion(name) }
     })
     .filter(({ name, isDirectory }) => isDirectory && launchableBinary(cacheDir, name))
-  // The wrapper writes this marker after selecting a binary. Without one, a
-  // newer cached directory could be an unfinished download or an unused build.
   if (!candidates.some(({ name }) => usedVersions.has(name))) return []
   const allVersionsKnown = candidates.every(({ version }) => version !== undefined)
   candidates.sort((a, b) => {

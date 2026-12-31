@@ -8,7 +8,6 @@ import { desktopCursorFor } from '../../browser/desktopPointer.js'
 const nextScrollDrift = new WeakMap<Page, number>()
 const fallbackScrollCursors = new WeakMap<Page, Readonly<{ x: number; y: number }>>()
 
-// Keep a safe cursor still between scrolls, with small drift at irregular time intervals.
 export async function positionScrollCursor(page: Page, bounds: { left: number; right: number; top: number; bottom: number },
   session: BrowseSession): Promise<{ x: number; y: number }> {
   session.check()
@@ -53,8 +52,6 @@ export async function clickVisible(
   return false
 }
 
-// Park the cursor somewhere neutral. A single move call lets Cloak draw
-// its own human curve instead of our linear interpolation.
 export async function driftMouse(page: Page, x?: number, y?: number, session = new BrowseSession()): Promise<void> {
   session.check()
   const viewport = page.viewportSize() ?? { width: 1280, height: 800 }
@@ -63,7 +60,5 @@ export async function driftMouse(page: Page, x?: number, y?: number, session = n
       x ?? random(viewport.width * 0.3, viewport.width * 0.7),
       y ?? random(viewport.height * 0.3, viewport.height * 0.7),
     )
-  } catch {
-    // Mouse may be unavailable in some contexts; scrolling still works.
-  }
+  } catch {}
 }

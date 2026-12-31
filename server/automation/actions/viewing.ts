@@ -1,7 +1,6 @@
 import type { Locator } from 'playwright-core'
 import { BrowseSession } from './session.js'
 
-/** Count video playback, not buffering. Give up after three seconds without progress. */
 export async function viewContent(target: Locator, ms: number, session: BrowseSession): Promise<boolean> {
   const video = target.locator('video').first()
   if (!await video.count()) {
@@ -23,7 +22,6 @@ export async function viewVideo(video: Locator, ms: number, session: BrowseSessi
     }).catch(() => null)
     if (!state) return false
     if (state.time !== previous && (!state.paused || state.ended)) {
-      // Loop wraps count only the new clip's elapsed time, never the full duration.
       watched += Math.min(500, Math.max(0, state.time >= previous ? state.time - previous : state.time) * 1000)
       stalledAt = Date.now()
     }

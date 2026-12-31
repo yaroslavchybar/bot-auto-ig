@@ -1,4 +1,3 @@
-/** Read the visible badge beside one Reel action, without using captions or neighboring actions. */
 export function reelEngagementCount(post: Element, kind: 'likes' | 'comments'): number | null {
   const view = post.ownerDocument.defaultView!
   const visible = (node: Element) => {
@@ -10,7 +9,6 @@ export function reelEngagementCount(post: Element, kind: 'likes' | 'comments'): 
   for (const icon of post.querySelectorAll(selector)) {
     if (!visible(icon)) continue
     for (let group = icon.closest('button, [role="button"]'); group && post.contains(group); group = group.parentElement) {
-      // The next ancestor is the full action rail or media, rather than this badge.
       if (group.querySelector('video') || Array.from(group.querySelectorAll('svg[aria-label]')).some(other => other !== icon)) break
       for (const label of group.querySelectorAll('span, div')) {
         if (label.children.length || !visible(label)) continue

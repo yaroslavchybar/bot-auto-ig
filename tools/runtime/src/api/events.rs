@@ -60,7 +60,7 @@ pub async fn upgrade(
                         alive=Instant::now();
                         if !matches!(tokio::time::timeout(Duration::from_secs(5), socket.send(Message::Pong(bytes))).await, Ok(Ok(()))) { break; }
                     },
-                    Some(Ok(Message::Text(_))) => {}, // The public event feed is read-only.
+                    Some(Ok(Message::Text(_))) => {},
                     _=>break,
                 },
                 _=heartbeat.tick() => {

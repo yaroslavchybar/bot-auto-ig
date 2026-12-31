@@ -1,20 +1,16 @@
 export type CursorPage<T> = { page: T[]; continueCursor: string; isDone: boolean }
 
-// Rows per page the table footer offers. Server scans may request any smaller count internally.
 export const PAGE_SIZES = [10, 25, 50, 100] as const
 export type PageSize = (typeof PAGE_SIZES)[number]
 export const DEFAULT_PAGE_SIZE: PageSize = 50
 export const MAX_PAGE_SIZE = 100
 
-/** True when the value is one of the page sizes the footer can request. */
 export function isPageSize(value: number): value is PageSize {
   return (PAGE_SIZES as readonly number[]).includes(value)
 }
 
 export const SCAN_BATCH_BYTES = 512 * 1024
 
-// Scan one bounded database page per query. Sparse filtered pages resume with Convex's native
-// cursor, avoiding nested .paginate() calls and remaining stable as rows change.
 export async function scanPage<T>(
   fetchPage: (cursor: string | null, count: number) => Promise<CursorPage<T>>,
   matches: (row: T) => boolean,

@@ -2,7 +2,6 @@ import { internal } from './_generated/api'
 import type { MutationCtx } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 
-/** Only writes when worker-visible fields change; cookies and setup progress stay isolated. */
 export async function syncWorkerProfile(ctx: MutationCtx, profile: Doc<'profiles'>) {
   const scraper = await ctx.db
     .query('scraperProfiles')
@@ -53,7 +52,6 @@ export async function patchProfile(
   }
 }
 
-/** Source totals change only when profiles are added or removed, never on heartbeats. */
 export async function syncSourceCount(ctx: MutationCtx, listId: Id<'leadLists'>) {
   if (!(await ctx.db.get(listId))) return
   const sources = await ctx.db

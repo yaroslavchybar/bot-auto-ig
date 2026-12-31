@@ -27,7 +27,6 @@ async function assertProfileNameAvailable(ctx: any, name: string, exceptId?: str
 		throw new DomainError('CONFLICT', 'Profile name is already in use');
 }
 
-/** Model moves restore readiness only for a previously completed setup of that model. */
 async function changeProfileModel(ctx: MutationCtx, profile: Doc<'profiles'>, modelId: Id<'models'> | undefined) {
   await assertProfileModelChange(ctx, profile, modelId);
   if (profile.modelId === modelId) return;
@@ -38,7 +37,6 @@ async function changeProfileModel(ctx: MutationCtx, profile: Doc<'profiles'>, mo
   await ctx.db.patch(profile._id, { modelId, outreachReady });
 }
 
-/** The browser cookie jar is authoritative; a missing session clears stale auth. */
 function sessionIdFromCookies(raw: string): string | undefined {
 	try {
 		const cookies = JSON.parse(raw);
@@ -49,10 +47,6 @@ function sessionIdFromCookies(raw: string): string | undefined {
 	} catch { return undefined; }
 }
 
-// Saved proxies stay in sync with profiles: whenever a profile is saved
-// with a proxy, keep a matching row in the proxies table (deduped by
-// proxy value so shared proxies only appear once). Runs inside the same
-// mutation so it covers UI, API and internal callers.
 export async function ensureProxySaved(ctx: any, proxyRaw: unknown, proxyTypeRaw: unknown, suggestedName: unknown) {
 	const { proxy: canonical, proxyType } = cleanProxyFields(proxyRaw, proxyTypeRaw);
 	if (!canonical) return;
@@ -68,9 +62,6 @@ export async function ensureProxySaved(ctx: any, proxyRaw: unknown, proxyTypeRaw
 	await ctx.db.insert("proxies", { name, proxy: canonical, proxyType, maxProfiles: DEFAULT_MAX_PROFILES, createdAt: Date.now() });
 }
 
-// Blocks assigning a proxy that already reached its profile limit.
-// Only runs for new assignments: edits that keep the current proxy
-// always pass so legacy over-limit profiles stay editable.
 async function assertProxyLimit(ctx: any, proxyRaw: unknown, proxyTypeRaw: unknown, excludeProfileId: unknown) {
 	const key = proxyKey(proxyRaw, proxyTypeRaw);
 	if (!key) return;
@@ -93,7 +84,6 @@ function cookieRow(ctx: QueryCtx, id: Id<'profiles'>) {
   return ctx.db.query('profileCookies').withIndex('by_profile', q => q.eq('profileId', id)).unique()
 }
 
-// Only single-profile reads for the editor and browser need the cookie jar.
 export async function withCookies(ctx: QueryCtx, profile: Doc<'profiles'> | null) {
   if (!profile) return null
   const jar = await cookieRow(ctx, profile._id)
@@ -143,7 +133,6 @@ export async function createProfileRow(ctx: any, args: any) {
 	return withCookies(ctx, await ctx.db.get(id));
 }
 
-/** Insert a profile after its name and proxy capacity have been checked. */
 export async function insertProfileRow(ctx: any, args: any) {
 	const cookiesJsonRaw = typeof args.cookiesJson === "string" ? args.cookiesJson.trim() : "";
 	const id = await ctx.db.insert("profiles", {
@@ -249,8 +238,6 @@ export async function syncProfileStatusRow(ctx: any, name: string, status: strin
 	const alreadyOwned = existing.browserSessionId === browserSessionId && existing.inUse && existing.status === 'running';
 	if (cleanedStatus === 'running' && claim && (existing._id !== claim.profileId ||
 		((existing.browserSessionRevision ?? 0) !== claim.previousBrowserSessionRevision && !alreadyOwned))) return false;
-	// A disconnected lease can precede its initial claim. Retire that revision
-	// atomically so the delayed running request cannot revive the dead worker.
 	const retirePendingClaim = cleanedStatus === 'idle' && browserSessionId !== undefined && claim !== undefined &&
 		existing._id === claim.profileId && (existing.browserSessionRevision ?? 0) === claim.previousBrowserSessionRevision;
 	if (cleanedStatus !== 'running' && claim && existing._id !== claim.profileId) return false;
@@ -269,8 +256,6 @@ export async function syncProfileStatusRow(ctx: any, name: string, status: strin
 export async function bulkAddProfilesToModelRow(ctx: any, profileIds: any[], modelId: any) {
 	if (!Array.isArray(profileIds) || profileIds.length === 0) return true;
 	if (!await ctx.db.get(modelId)) throw new DomainError('NOT_FOUND', 'Model not found');
-	// Single-list invariant: a profile lives in at most one list.
-	// Adding to a new list moves it (replaces), it never copies.
 	await Promise.all(
 		profileIds.map(async (id) => {
 			const row = await ctx.db.get(id);
@@ -296,7 +281,6 @@ export async function bulkRemoveProfilesFromModelRow(ctx: any, profileIds: any[]
 }
 import { assertAssignments } from '../routines';
 
-// A model move must not discard an action whose Instagram result is still unknown.
 async function assertProfileModelChange(ctx: MutationCtx, profile: Doc<'profiles'>, next: Id<'models'> | undefined) {
   if (!profile) return;
   if (profile.modelId === next) return;

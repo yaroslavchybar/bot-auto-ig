@@ -5,7 +5,6 @@ import { validateInterests } from '../server/shared/interests'
 import { validateAiSettings } from '../server/shared/aiSettings'
 
 const aiStepValidator = v.object({ model: v.string(), prompt: v.string() })
-// Every field is optional: saved overrides merge over the built-in screening defaults.
 const screeningValidator = v.object({
   model: v.optional(v.string()),
   followModel: v.optional(v.string()),
@@ -32,7 +31,6 @@ export const routineValidator = v.object({
   allowedCategories: v.optional(
     v.array(v.union(v.literal('male'), v.literal('female'), v.literal('business'))),
   ),
-  // Stored names are retained; these settings now limit new follows, not DMs.
   initialDms: v.number(),
   maxDms: v.number(),
   outreachEnabled: v.boolean(),
@@ -159,7 +157,6 @@ export function outreachAllowance(p: RoutinePolicy, accumulatedIncrease: number)
     : 0
 }
 
-/** Stable per-profile daily variation, including before the first quota write. */
 function dailyFollowAllowance(
   policy: RoutinePolicy,
   increase: number,
@@ -171,14 +168,12 @@ function dailyFollowAllowance(
   let seed = 2166136261
   for (const character of `${profileId}:${date}`)
     seed = Math.imul(seed ^ character.charCodeAt(0), 16777619)
-  // Mix the high bits too so consecutive dates do not form a short repeating cycle.
   seed = Math.imul(seed ^ (seed >>> 16), 0x85ebca6b)
   seed = Math.imul(seed ^ (seed >>> 13), 0xc2b2ae35)
   seed ^= seed >>> 16
   return cap - ((seed >>> 0) % Math.min(4, cap))
 }
 
-/** Queries and atomic reservations share one daily target; saved targets never reroll. */
 export function dailyOutreachQuota(
   policy: RoutinePolicy,
   state: {

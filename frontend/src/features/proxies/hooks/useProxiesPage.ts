@@ -30,7 +30,6 @@ export function useProxiesPage(visible = true) {
     [data],
   )
   const [isCreateOpen, setIsCreateOpen] = useState(false)
-  // Dialogs own their selection independently of reactive table pages.
   const [editProxy, setEditProxy] = useState<ProxyItem | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<ProxyItem | null>(null)
   const [saving, setSaving] = useState(false)

@@ -9,7 +9,6 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
-// Coordinates span 0..65535 along each axis of the displayed video.
 type inputEvent struct {
 	Type       string `json:"type"`
 	Code       string `json:"code"`
@@ -32,7 +31,6 @@ type controller struct {
 	shutdown              func()
 }
 
-// Only the server-authorized manual display process has a controller.
 func (c *controller) attach(pc *webrtc.PeerConnection, cancel func()) {
 	var accepted atomic.Bool
 	pc.OnDataChannel(func(dc *webrtc.DataChannel) {

@@ -1,4 +1,3 @@
-/** Internal profile DTO. Field names and timestamps match Convex. */
 export type ProfileRecord = {
   paused?: boolean
   pendingRenameFrom?: string

@@ -1,6 +1,5 @@
 type Part = string | { options: Part[][] } | { newMessage: true }
 
-/** Parse variations without expanding every possible combination. Double braces are placeholders. */
 function parseTemplate(template: string): Part[] {
   if (template.length > 1000) throw new Error('Message must be at most 1,000 characters')
   let position = 0
@@ -54,7 +53,6 @@ function parseTemplate(template: string): Part[] {
 export function validateOutreachMessage(template: string) {
   const parts = parseTemplate(template)
   const empty = () => new Error('Message variations and separators must not produce an empty message')
-  // At most two states per branch: the current message has text, or it does not.
   const ends = (items: Part[], states: Set<boolean>): Set<boolean> => {
     for (const part of items) {
       if (typeof part === 'string') {
@@ -71,7 +69,6 @@ export function validateOutreachMessage(template: string) {
   if (ends(parts, new Set([false])).has(false) && template.trim()) throw empty()
 }
 
-/** Resolve the whole sequence once, then insert recipient data so names cannot become syntax. */
 export function renderOutreachMessages(
   template: string,
   recipient: { username: string; fullName?: string },

@@ -1,8 +1,6 @@
 #!/bin/sh
 set -eu
 
-# Stage validation leaves the running release untouched. Keep one rollback copy
-# through activation and health checks; persistent data stays outside both dirs.
 root=$(cd "${1:-$HOME/ig-bot}" && pwd -P)
 active="$root/app"
 staged="$root/app.new"
@@ -20,7 +18,6 @@ fi
 compose() {
   release=$1
   shift
-  # Staging must use the same project identity as ~/ig-bot/app.
   docker compose --project-name app --project-directory "$release" \
     --env-file "$release/.env" -f "$release/docker-compose.prod.yml" "$@"
 }
@@ -77,8 +74,6 @@ chmod 600 "$token"
 compose "$active" up -d --remove-orphans
 cp "$active/deploy/ig-bot.caddy" "$caddy"
 docker exec caddy caddy reload --config /etc/caddy/Caddyfile
-# Retry readiness through nginx as well as the server; container creation alone
-# does not establish application health.
 curl --fail --silent --show-error --retry 12 --retry-delay 2 --retry-all-errors \
   --retry-max-time 60 --max-time 5 http://127.0.0.1:3101/api/health > /dev/null
 

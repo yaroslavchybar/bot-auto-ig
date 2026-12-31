@@ -189,9 +189,7 @@ export function ProxiesForm({
                 const normalized = normalizeProxy(proxy, proxyType)
                 setProxy(formatProxyForInput(normalized.proxy, normalized.proxyType))
                 if (normalized.proxyType) setProxyType(normalized.proxyType)
-              } catch {
-                /* Keep invalid input for submit validation. */
-              }
+              } catch {}
             }}
             className="h-10 brand-focus border-line bg-field font-mono text-sm text-ink"
           />

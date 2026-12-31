@@ -11,7 +11,6 @@ import {
 import { leadAvailable, SCREENING_FAILURE_LIMIT, setLeadAvailability } from './leadMemberships'
 import { LeadStatsChanges } from './leadStats'
 
-/** Fence results to the live lease; only approved categories receive a permanent claim. */
 export const finish = internalMutation({
   args: {
     automationId: v.id('automations'),
@@ -95,7 +94,6 @@ export const finish = internalMutation({
             screeningUntil: undefined,
           }
         : {
-            // A failed attempt does not replace an earlier successful decision.
             screeningStatus: 'error' as const,
             screeningFailures: failures,
             ...(args.failureReason === 'refused' ? { screeningRefused: true } : {}),

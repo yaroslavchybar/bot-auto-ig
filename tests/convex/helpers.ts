@@ -29,8 +29,6 @@ export function createUnauthenticatedConvexTest() {
   return t
 }
 
-// Frozen wall clocks can lag Convex's monotonically increasing commit clock.
-// Advance past the latest snapshot before asserting exact transaction deadlines.
 export async function advanceTestClock(t: ReturnType<typeof createConvexTest>) {
   const snapshotTime = await t.query(async () => Date.now())
   vi.setSystemTime(snapshotTime + 1)

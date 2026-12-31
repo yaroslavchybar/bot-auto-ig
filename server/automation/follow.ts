@@ -3,19 +3,15 @@ import { actionLocator, clickAction } from './actions/action-locator.js';
 import { withUiDiagnosticContext } from './actions/ui-diagnostics.js';
 
 export const profileControls = (page: Page) => page.locator('main header');
-// Suggested accounts can appear inside the header; exclude their list controls.
 const profileButtons = '//main//header//*[not(ancestor::ul or ancestor::*[@role="list"])]';
-// Cloak's humanized actions require a single CSS/text/XPath engine, not chained role locators.
 function button(page: Page, scope: string, labels: readonly string[]) {
   const text = 'translate(normalize-space(.), "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")';
-  // SVG titles join the label without spaces (e.g. FollowingDown chevron icon).
   return page.locator(`xpath=${scope}[self::button or @role="button"][.//text()[not(ancestor::*[local-name()="svg"])][${labels.map(label => `${text}="${label}"`).join(' or ')}]]`);
 }
 export const followButton = (page: Page) => button(page, profileButtons, ['follow', 'follow back']);
 export const followingButton = (page: Page) => button(page, profileButtons, ['following', 'requested', 'following down chevron icon', 'requested down chevron icon']);
 export const messageButton = (page: Page) => button(page, profileButtons, ['message']);
 
-/** Wait for either relationship controls or Instagram's unavailable-profile notice. */
 export async function profileAvailable(page: Page, timeout = 15_000): Promise<boolean> {
   const controls = followingButton(page).or(followButton(page)).filter({ visible: true }).first();
   const unavailable = page.getByText(/^(?:Sorry, this page isn['’]t available|This page isn['’]t available|Page not found)\.?$/i)
@@ -26,7 +22,6 @@ export async function profileAvailable(page: Page, timeout = 15_000): Promise<bo
   throw new errors.TimeoutError('Profile content changed while loading');
 }
 
-/** Wait for loaded profile content before deciding whether a follow request is needed. */
 export async function outreachProfileState(page: Page, username: string, timeout = 10_000) {
   const deadline = Date.now() + timeout;
   const remaining = () => Math.max(1, deadline - Date.now());
@@ -52,7 +47,6 @@ export async function messageWasBlocked(page: Page) {
     .waitFor({ state: 'visible', timeout: 5_000 })).then(() => true, () => false);
 }
 
-/** Wait for relationship controls and recognize both follows and pending requests. */
 export async function isFollowing(page: Page) {
   await followingButton(page).or(followButton(page)).waitFor({ state: 'visible', timeout: 15_000 });
   return followingButton(page).isVisible();
@@ -65,11 +59,9 @@ export async function unfollow(page: Page, allowed: () => Promise<boolean>) {
   const labels = ['unfollow', 'cancel request'];
   const dialogConfirm = button(page, '//*[@role="dialog"]//*', labels).filter({ visible: true }).first();
   const fallback = button(page, '//*', labels).filter({ visible: true }).last();
-  // Some private-profile layouts cancel a request immediately after clicking Requested.
   await dialogConfirm.or(fallback).or(followButton(page)).first().waitFor({ state: 'visible', timeout: 10_000 });
   if (await followButton(page).isVisible()) return true;
   if (!await allowed()) return false;
-  // Hidden or unrelated dialogs must not suppress the page-level confirmation.
   const confirm = await dialogConfirm.isVisible() ? dialogConfirm : fallback;
   await (await actionLocator(confirm)).click({ timeout: 10_000 });
   await followButton(page).waitFor({ state: 'visible', timeout: 15_000 });

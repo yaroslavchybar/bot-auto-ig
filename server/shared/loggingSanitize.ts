@@ -1,6 +1,5 @@
 const PRIVATE_KEYS = /^(password|passwd|secret|token|accessToken|refreshToken|sessionToken|bridgeToken|apiKey|authorization|cookie|cookies|cookiesJson|sessionid|instagramSessionId|authenticatorKey|privateKey|headers|body|requestBody|responseBody|attachment|content|messageText)$|(?:password|secret|token|apiKey|privateKey|authenticatorKey)$/i
 
-/** Serialize errors explicitly: SDK request/response objects contain credentials. */
 export function sanitizeLogValue(value: unknown, secrets: readonly string[] = [], depth = 0, seen = new Set<object>()): unknown {
   if (typeof value === 'string') {
     let text = value
@@ -22,7 +21,6 @@ export function sanitizeLogValue(value: unknown, secrets: readonly string[] = []
   try {
     if (value instanceof Error) {
       const error = value as Error & { code?: unknown }
-      // Body parser messages can quote malformed request bytes, including credentials.
       if (error instanceof SyntaxError && 'body' in error)
         return { type: 'SyntaxError', message: 'Invalid request JSON' }
       return {

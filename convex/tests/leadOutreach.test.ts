@@ -161,7 +161,6 @@ test.each(['like', 'comment'] as const)('%s evidence never authorizes a DM witho
   expect(saved.postEngagement).toBeUndefined()
   expect((await t.run(ctx => ctx.db.query('accountProgress').unique()))?.likerScanPendingAt).toBeUndefined()
 
-  // Existing engagement queues must also fail the final Send authorization.
   await t.run(ctx => ctx.db.patch(lead.leadId, { dmEligible: true, postEngagement: { kind, at: Date.now() } }))
   const input = { ...args, leadId: lead.leadId, date: dayKey() }
   expect(await t.query(internal.routines.dmTasks, args)).toEqual([])
@@ -219,7 +218,6 @@ test('follow-back notifications cannot message an already-sent lead, even from a
   await t.mutation(internal.routines.recordNotifications, notification)
   expect(await t.query(internal.routines.dmTasks, args)).toHaveLength(1)
 
-  // Another worker or a manual status update can mark the lead sent after tasks were loaded.
   await t.run(ctx => ctx.db.patch(lead.leadId, { dmSent: true }))
   expect(await t.query(internal.routines.dmTasks, args)).toEqual([])
   expect(await t.mutation(internal.routines.beginSend, { ...args, leadId: lead.leadId, date: dayKey() })).toBe(false)

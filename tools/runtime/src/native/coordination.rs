@@ -102,7 +102,6 @@ impl Coordination {
         let mut generation = 0;
         let mut closed = self.processes.closed.subscribe();
         let mut work = JoinSet::new();
-        // Serialize lifecycle work per routine while keeping the coordinator responsive.
         let mut operations = HashSet::new();
         loop {
             let deadline = watchers
@@ -143,7 +142,6 @@ impl Coordination {
                     if let Some((id, revision, value)) = update {
                         if let Some(watcher) = watchers.get_mut(&id).filter(|w| w.generation == revision) {
                             watcher.snapshot = value;
-                            // Fresh state may make work ready earlier than the last yielded deadline.
                             watcher.not_before = 0;
                             calculate_due(&mut work, self.api.clone(), id, watcher);
                         }
@@ -164,7 +162,6 @@ impl Coordination {
                                 w.calculation = None;
                                 match result {
                                     Ok(next) => {
-                                        // Tail pages have no subscription. Refresh them in Rust only.
                                         let sweep = api::now_ms() + 15 * 60_000;
                                         w.refresh = w.snapshot.as_ref().is_some_and(|s| s["truncated"] == true)
                                             && next.is_none_or(|at| at > sweep);
@@ -186,7 +183,6 @@ impl Coordination {
                                     w.refresh = true;
                                 }
                             } else {
-                                // A disable/config update may arrive while start is in flight.
                                 operations.insert(id.clone());
                                 stop_routine(&mut work, self.processes.clone(), id);
                             }

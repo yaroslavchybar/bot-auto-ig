@@ -1,12 +1,6 @@
 import { automationsRuntimePage } from '../shared/convexClient.js'
 import type { RuntimeWarmup, RuntimeProgress, RuntimeSnapshot } from '../shared/convexRealtime.js'
 
-/**
- * Sweep every list with keyset cursor pages so profiles outside the first
- * window still enter the queue. Each page performs one bounded index read,
- * so a full sweep costs O(N) reads. Profiles in several lists merge once.
- * Exported for tests.
- */
 export async function loadFullRuntimeSnapshot(
   automationId: string,
   modelIds: string[],

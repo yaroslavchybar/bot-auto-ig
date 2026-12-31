@@ -1,4 +1,3 @@
-/** Country defaults from IANA zone.tab; multi-zone countries use a representative zone (not exact proxy geolocation). */
 export const proxyCountryZones: Record<string, string> = {
   ad: 'Europe/Andorra',
   ae: 'Asia/Dubai',

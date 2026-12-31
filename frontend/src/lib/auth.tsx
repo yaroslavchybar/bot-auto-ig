@@ -68,9 +68,7 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
   try {
     const data = (await res.json()) as { error?: unknown }
     if (typeof data?.error === 'string' && data.error) return data.error
-  } catch {
-    // Fall through to status-based message.
-  }
+  } catch {}
   return `${fallback} (HTTP ${res.status})`
 }
 
@@ -94,8 +92,6 @@ function LocalAuthProvider({ children }: { children: ReactNode }) {
 function TelegramAuthProvider({ children }: { children: ReactNode }) {
   const [isLoaded, setIsLoaded] = useState(false)
   const [user, setUser] = useState<AppUser | null>(null)
-  // In-memory session token: keeps the session alive when localStorage
-  // persistence is unavailable. Storage is persistence only.
   const tokenRef = useRef<string | null>(null)
 
   const currentToken = useCallback(
@@ -108,9 +104,7 @@ function TelegramAuthProvider({ children }: { children: ReactNode }) {
     setUser(nextUser)
     try {
       window.localStorage.setItem(SESSION_STORAGE_KEY, nextToken)
-    } catch {
-      // Session survives in memory for this tab.
-    }
+    } catch {}
   }, [])
 
   const clearSession = useCallback(() => {
@@ -118,9 +112,7 @@ function TelegramAuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
     try {
       window.localStorage.removeItem(SESSION_STORAGE_KEY)
-    } catch {
-      // Already cleared or storage unavailable.
-    }
+    } catch {}
   }, [])
 
   const authFetch = useCallback(
@@ -135,9 +127,6 @@ function TelegramAuthProvider({ children }: { children: ReactNode }) {
     [],
   )
 
-  // Revalidate any stored session on mount. The token being validated is
-  // captured up front so a stale response can never overwrite a newer
-  // session established by loginWithToken or devLogin meanwhile.
   useEffect(() => {
     let cancelled = false
     const validating = tokenRef.current ?? readStoredToken()
@@ -174,7 +163,6 @@ function TelegramAuthProvider({ children }: { children: ReactNode }) {
     storeSession(data.token, data.user)
   }, [authFetch, storeSession])
 
-  // Deep-link login: the tg-poll endpoint returns the session directly.
   const loginWithToken = useCallback(
     (user: AppUser, token: string) => {
       storeSession(token, user)
@@ -185,9 +173,7 @@ function TelegramAuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     try {
       await authFetch('/api/auth/logout', { method: 'POST' })
-    } catch {
-      // Session is cleared locally regardless.
-    }
+    } catch {}
     clearSession()
   }, [authFetch, clearSession])
 

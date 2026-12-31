@@ -198,7 +198,6 @@ function fixture(nested = false, entry: 'button' | 'menu-overlay' | 'menu-inbox'
       article.append(preview)
     }
     row.append(article)
-    // Live Instagram keeps sender metadata beside the article, even when the controls are hidden.
     row.insertAdjacentHTML('beforeend', `<div><div role="group" aria-label="Message actions" data-igd-message-actions-hidden="true">
       <div role="button" aria-label="React to message from ${sender}"></div>
       <div role="button" aria-label="Reply to message from ${sender}"></div></div></div>`)
@@ -236,7 +235,6 @@ for (const entry of ['button', 'menu-inbox'] as const) for (const own of [false,
   test(`message ownership uses sender labels in the ${entry} chat (${own ? 'our message' : 'incoming only'})`, async () => {
     const f = fixture(false, entry)
     try {
-      // An outgoing message in another chat, a preview, or quoted text is not evidence in Alice's chat.
       f.addMessage('self', 'Hi', 'other')
       f.document.querySelector('#alice')!.insertAdjacentHTML('beforeend', '<p>self: Hi</p>')
       f.addMessage('alice', 'Hi')
@@ -310,15 +308,12 @@ for (const entry of ['button', 'menu-inbox'] as const) for (const nestedDraft of
         if (nestedDraft) editor.append(draft)
         const text = outgoingMessageText(f.page, 'alice', 'self', message)
         const before = confirmed.get(message) ?? 0
-        // Reproduces the old bug: getByText also matches the editor before Send.
         assert.ok(await outreachMessagePopup(f.page, 'alice').getByText(message, { exact: true }).count() > before)
         assert.equal(await text.count(), before)
-        // The lead can reply with the same text while our message is still unconfirmed.
         f.addMessage('alice', message)
         assert.equal(await text.count(), before)
         await assert.rejects(text.nth(before).waitFor({ state: 'visible' }), errors.TimeoutError)
         editor.replaceChildren()
-        // No new "See more options" button is needed, even for a rich link preview.
         f.addMessage('self', message, 'alice', message.startsWith('https:'))
         f.addMessage('alice', 'A new reply')
         await text.nth(before).waitFor({ state: 'visible' })

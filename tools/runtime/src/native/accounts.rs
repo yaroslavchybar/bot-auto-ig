@@ -172,7 +172,6 @@ pub fn valid_username(name: &str) -> bool {
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || c == b'.' || c == b'_')
 }
-// Rows per page for the credentials list. Matches the frontend footer options and the Convex cap.
 const DEFAULT_PAGE_SIZE: usize = 50;
 const MAX_PAGE_SIZE: usize = 100;
 
@@ -221,7 +220,6 @@ impl Accounts {
         key()
     }
     pub async fn store(&self, operation: &str, mut body: Value) -> Result<Value> {
-        // JSON null does not satisfy Convex's optional string/id validators.
         body.as_object_mut()
             .ok_or_else(|| Failure::invalid("Invalid account request"))?
             .retain(|key, value| !value.is_null() || (operation == "page" && key == "cursor"));
@@ -376,7 +374,6 @@ impl Accounts {
             .try_lock_owned()
             .map_err(|_| profiles::conflict("Wait for the current Instagram request to finish"))
     }
-    // Keep the login connected even when the background name repair must retry.
     async fn sync_name(&self, profile_id: &str, account_id: &str, username: &str) -> Result<bool> {
         let result = async {
             let profile = self.profiles.by_id(profile_id).await?;
@@ -442,7 +439,6 @@ impl Accounts {
     async fn login_inner(&self, id: &str, request_id: &str, context: &mut Value) -> Result<()> {
         let account = self.account_for_profile(id).await?;
         let profile = self.profiles.by_id(id).await?;
-        // A manual login can make the query report connected before recovery is persisted.
         let needs_manual_recovery = account["status"] == "connected"
             && account["browserLoggedInAt"].is_null()
             && profile["igLoggedIn"] == true;
@@ -556,8 +552,6 @@ impl Accounts {
         for task in self.tasks.lock().await.drain(..) {
             let _ = task.await;
         }
-        // Logins run inside the main Bun process, outside the supervised worker tree.
-        // Drain them before aborting jobs or allowing the controller to stop Bun.
         let has_jobs = !self.jobs.lock().await.is_empty();
         if has_jobs
             && !matches!(
@@ -570,7 +564,6 @@ impl Accounts {
                 "Browser login shutdown was not acknowledged",
             );
         }
-        // Stop issuing work and give in-flight actions time to persist their result.
         let mut jobs = self.jobs.lock().await;
         if tokio::time::timeout_at(deadline, async {
             while jobs.join_next().await.is_some() {}
@@ -734,7 +727,6 @@ impl Accounts {
         }
         Ok(())
     }
-    // A cursor owns the rest of its subscription chain. Moving it drops stale pages.
     fn watch_setup(&self, cursor: Value) -> futures_util::future::BoxFuture<'_, Result<()>> {
         use futures_util::StreamExt;
         Box::pin(async move {

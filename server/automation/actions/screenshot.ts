@@ -2,7 +2,6 @@ import sharp from 'sharp'
 import type { CDPSession, Page } from 'playwright-core'
 import type { BrowseSession } from './session.js'
 
-/** Capture the existing view; Playwright adds a compositor clip even without a clip option. */
 export async function captureViewportScreenshot(
   page: Page,
   session: BrowseSession,
@@ -39,7 +38,6 @@ export async function captureViewportScreenshot(
           1 / Math.min(viewport.width, viewport.height)
       )
         throw new Error('Screenshot dimensions do not match the viewport')
-      // Normalize native display pixels to CSS pixels without changing browser metrics or styles.
       const image =
         metadata.width === viewport.width && metadata.height === viewport.height
           ? screenshot
@@ -50,7 +48,6 @@ export async function captureViewportScreenshot(
     return await Promise.race([work(), expired])
   } finally {
     clearTimeout(timer)
-    // Detach even when attachment completes after the deadline; never leave a CDP session behind.
     void attached?.then((cdp) => cdp.detach()).catch(() => {})
   }
 }

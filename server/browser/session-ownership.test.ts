@@ -77,7 +77,6 @@ test('Bun drains cookie persistence before releasing its Rust-owned session', ()
       const first=openBrowserSession('fixture',{headless:true,signal:cancellation.signal})
       const rejected=assert.rejects(first,/Login cancelled/)
       await entered; cancellation.abort(Error('Login cancelled'))
-      // Drain scheduled cleanup work while the HTTP write is deliberately blocked.
       await new Promise(r=>setTimeout(r,25))
       assert.equal(held,true);assert.equal(row.inUse,true)
       const before=writes

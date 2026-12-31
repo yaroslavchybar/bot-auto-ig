@@ -606,7 +606,6 @@ test('every queued DM checks our message history and an existing manual reply sk
 test('notification DMs and new follows share the session without a follow-back lookup', async () => {
   const s = setup('follow');
   s.deps.dmTasks = async () => [s.attempt];
-  // A DM is for an existing followed lead; new outreach still starts from Follow.
   s.deps.inspectProfile = async () => {
     s.setRelationship(s.calls.includes('reserve') ? 'Follow' : 'Following');
     return { isPrivate: false, canMessage: true };

@@ -37,7 +37,6 @@ impl RequestBudget {
     }
 }
 pub struct Web {
-    // Retain shared profile ownership for the complete source task, including its checkpoints.
     _profile_lock: Option<std::sync::Mutex<Vec<rusqlite::Connection>>>,
     client: reqwest::Client,
     cookies: String,
@@ -245,7 +244,6 @@ pub fn parse_likers(data: &Value) -> Result<Vec<Value>> {
                 return None;
             }
             let mut lead = json!({"igId":id,"username":username,"fullName":instagram::string(&row["full_name"])});
-            // Missing privacy data stays unknown; never default it to public.
             if let Some(is_private) = row["is_private"].as_bool() {
                 lead["isPrivate"] = json!(is_private);
             }

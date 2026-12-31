@@ -5,11 +5,8 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 
-// Optional bounds for a numeric input. Missing bounds are not enforced.
 export type Limits = { min?: number; max?: number; step?: number }
 
-// Titled card that holds related settings in two columns on wider screens.
-// Collapsible groups show a toggle header and start closed unless defaultOpen is set.
 export function SettingsGroup({
   title,
   collapsible = false,
@@ -55,7 +52,6 @@ export function SettingsGroup({
   )
 }
 
-// Label above one control. Wide fields span both columns of a group.
 export function Field({
   id,
   label,
@@ -82,14 +78,12 @@ export function Field({
   )
 }
 
-// True when a value is empty or outside its bounds.
 function outside(value: number, { min, max }: Limits) {
   return (
     Number.isNaN(value) || (min !== undefined && value < min) || (max !== undefined && value > max)
   )
 }
 
-// Number input with an optional unit suffix. Turns red when the value is invalid.
 function UnitInput({
   id,
   label,
@@ -135,7 +129,6 @@ function UnitInput({
   )
 }
 
-// One numeric setting with an optional unit.
 export function NumberField({
   id,
   label,
@@ -166,7 +159,6 @@ export function NumberField({
   )
 }
 
-// Min and max inputs side by side. Both turn red when min is above max.
 export function RangeField({
   id,
   label,
@@ -214,7 +206,6 @@ export function RangeField({
   )
 }
 
-// On/off setting shown as a full row. Clicking anywhere on the row toggles it.
 export function ToggleRow({
   label,
   checked,

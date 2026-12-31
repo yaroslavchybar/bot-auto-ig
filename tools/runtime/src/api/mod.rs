@@ -37,7 +37,6 @@ pub fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
-/// Convex timestamps can be fractional JSON numbers. Round up to preserve rest deadlines.
 pub fn timestamp_ms(value: &Value) -> Option<u64> {
     value.as_u64().or_else(|| {
         value
@@ -102,7 +101,6 @@ impl Api {
         let retries = if method == Method::GET { 3 } else { 0 };
         self.convex_request(method, path, body, retries).await
     }
-    /// Only idempotent writes opt in: retrying an action claim can duplicate its effects.
     pub async fn convex_retry(
         &self,
         method: Method,
@@ -134,7 +132,6 @@ impl Api {
                 Ok(response) => {
                     let status = response.status();
                     if status.is_success() {
-                        // A malformed successful response is not safe to retry.
                         return bounded_json(response, 10 * 1024 * 1024).await;
                     }
                     if attempt == retries || !(status.as_u16() == 429 || status.is_server_error()) {
@@ -475,7 +472,6 @@ pub async fn bounded_json(
     {
         return Err("Response too large");
     }
-    // Small reservations avoid trusting a large advertised length from an upstream.
     let capacity = response
         .content_length()
         .unwrap_or(0)
@@ -497,7 +493,6 @@ pub async fn bounded_json(
             .map_err(|_| "Invalid JSON response")
     }
     if bytes.len() > 64 * 1024 {
-        // Hold capacity inside the blocking task, even if its caller disconnects.
         static PARSERS: Semaphore = Semaphore::const_new(2);
         let permit = PARSERS
             .acquire()

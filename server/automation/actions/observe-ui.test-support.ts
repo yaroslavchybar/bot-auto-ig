@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import type { Locator, Page } from 'playwright-core'
 import { errors } from 'playwright-core'
 
-/** Public Playwright/Cloak surface with strict receivers and no browser or network access. */
 export function observationFixture() {
   const makeFailure = () => new errors.TimeoutError('Target could not be found\nCall log:\n - fill("private-message")\n - setInputFiles("private-path")')
   let failure = makeFailure()

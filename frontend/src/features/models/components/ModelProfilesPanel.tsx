@@ -13,8 +13,6 @@ import type { Model } from '../types'
 type ProfileOption = FunctionReturnType<typeof api.profiles.queries.modelOptions>[number]
 type MoveAction = 'add' | 'remove'
 
-// Two-column transfer list: connected profiles on the left, unassigned profiles on the right.
-// Each side multi-selects rows and moves them in one bulk mutation.
 export function ModelProfilesPanel({ model, active = true }: { model: Model; active?: boolean }) {
   const profiles = useQuery(api.profiles.queries.modelOptions, active ? {} : 'skip')
   const add = useMutation(api.profiles.mutations.bulkAddToModel)
@@ -30,7 +28,6 @@ export function ModelProfilesPanel({ model, active = true }: { model: Model; act
     .sort(byName)
   const notLoggedInCount = connected.filter((profile) => !profile.igLoggedIn).length
 
-  // Runs one bulk move. Resolves true on success so the column can clear its selection.
   async function move(profileIds: Id<'profiles'>[], action: MoveAction) {
     if (pendingAction) return false
     setPendingAction(action)
@@ -85,8 +82,6 @@ export function ModelProfilesPanel({ model, active = true }: { model: Model; act
   )
 }
 
-// One side of the transfer: a searchable multi-select list with a bulk action footer.
-// Selection is cleared when the search changes so the action never hits hidden rows.
 function ProfileColumn({
   title,
   profiles,
@@ -116,13 +111,11 @@ function ProfileColumn({
   const running = pendingAction === action
   const ActionIcon = action === 'add' ? Plus : Minus
 
-  // Changing the search clears the selection so hidden rows are never moved by accident.
   function changeSearch(value: string) {
     setSearch(value)
     setSelected(new Set<Id<'profiles'>>())
   }
 
-  // Flips one row in or out of the selection.
   function toggle(id: Id<'profiles'>) {
     setSelected((prev) => {
       const next = new Set(prev)
@@ -132,14 +125,12 @@ function ProfileColumn({
     })
   }
 
-  // Selects all visible rows, or clears the selection if they are all selected.
   function toggleAll() {
     setSelected(
       allSelected ? new Set<Id<'profiles'>>() : new Set(visible.map((profile) => profile._id)),
     )
   }
 
-  // Moves the selected rows. The selection is kept if the move fails so the user can retry.
   async function run() {
     if (selectedIds.length === 0) return
     const ok = await onMove(selectedIds, action)
@@ -225,7 +216,6 @@ function ProfileColumn({
   )
 }
 
-// Shows whether the profile's Instagram session is logged in.
 function LoginStatus({ loggedIn }: { loggedIn?: boolean }) {
   return (
     <span
@@ -245,7 +235,6 @@ function LoginStatus({ loggedIn }: { loggedIn?: boolean }) {
   )
 }
 
-// Sorts profiles alphabetically by name for stable row order.
 function byName(a: ProfileOption, b: ProfileOption) {
   return a.name.localeCompare(b.name)
 }

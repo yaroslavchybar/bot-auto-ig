@@ -9,9 +9,6 @@ import {
 } from 'react'
 import type { RouteMeta } from '@/lib/routes'
 
-// Minimal client-side router built on the History API.
-// Replaces react-router: no SSR, no loaders, just pathname matching.
-
 type MatchedRoute = {
   pattern: string
   params: Record<string, string>
@@ -46,10 +43,8 @@ export function matchRoute(
   pathname: string,
   routes: Record<string, RouteMeta>,
 ): MatchedRoute | null {
-  // Treat "/profiles/" the same as "/profiles".
   const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
 
-  // Exact static routes first (cheapest + most common).
   const exactMeta = routes[normalized]
   if (exactMeta) return { pattern: normalized, params: {}, meta: exactMeta }
 
@@ -78,7 +73,6 @@ export function navigate(to: string, options?: NavigateOptions) {
 
 const DEFAULT_ROUTE = '/profiles'
 
-// Run during bootstrap and navigation, never while React is rendering.
 export function normalizeLocation() {
   if (window.location.pathname === '/') {
     window.history.replaceState(

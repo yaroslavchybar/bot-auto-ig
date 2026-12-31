@@ -35,12 +35,6 @@ export type BrowserSession = {
   closed: Promise<void>
 }
 
-/**
- * Drop Chromium's remembered window position. The real window is taller than
- * the old 768px desktop, so a previously saved position can park the toolbar
- * off-screen — and Chrome would restore it on every open. Best-effort:
- * a corrupt or locked Preferences file must never break a launch.
- */
 export function clearSavedWindowPlacement(profileDir: string): void {
   const prefsPath = path.join(profileDir, 'Default', 'Preferences')
   try {
@@ -50,9 +44,7 @@ export function clearSavedWindowPlacement(profileDir: string): void {
     if (!('window_placement' in prefs.browser)) return
     delete prefs.browser.window_placement
     fs.writeFileSync(prefsPath, JSON.stringify(prefs))
-  } catch {
-    /* keep the launch going; worst case the position persists */
-  }
+  } catch {}
 }
 
 function storedCookies(profile: DbProfileRow): Cookie[] {
@@ -80,8 +72,6 @@ async function saveSession(profile: DbProfileRow, context: BrowserContext, brows
     })
     profile.cookiesJson = cookiesJson
   } catch (error) {
-    // Browser shutdown must not hide the original action error, but a lost
-    // cookie save must not report success either: the DB would keep stale auth.
     logger.error({
       event: 'browser.cookies_save',
       profileId: profile.id,
@@ -101,7 +91,6 @@ type SessionOptions = {
   inspect?: boolean
 }
 
-/** Cloak platform persona. mac stays mac, everything else runs as Windows. */
 export function cloakPlatform(fingerprintOs: unknown): 'windows' | 'macos' {
   const os = String(fingerprintOs || '')
     .trim()
@@ -109,10 +98,6 @@ export function cloakPlatform(fingerprintOs: unknown): 'windows' | 'macos' {
   return os === 'mac' || os === 'macos' ? 'macos' : 'windows'
 }
 
-/**
- * Deterministic fingerprint seed per profile + platform. Same seed returns
- * as a returning visitor; a random seed every launch looks like a new device.
- */
 export function cloakSeed(
   profileDir: string,
   platform: string,
@@ -128,9 +113,6 @@ export function cloakSeed(
       cachedPlatform = cached.platform
     }
   } catch (error) {
-    // A missing or corrupt seed file regenerates below. Anything with a
-    // filesystem error code other than ENOENT (EACCES, EPERM, ...) is real
-    // and propagates.
     if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT')
       throw error
   }
@@ -159,8 +141,6 @@ async function persistSeed(profile: DbProfileRow, seed: number): Promise<void> {
 async function browserOptions(profile: DbProfileRow, profileDir: string, options: SessionOptions) {
   const platform = cloakPlatform(profile.fingerprintOs)
   const { seed } = cloakSeed(profileDir, platform, profile.fingerprintSeed)
-  // Retry a previous failed Convex write whenever disk has the seed but the
-  // profile row does not. Wait for persistence before making the session usable.
   if (profile.fingerprintSeed !== seed) await persistSeed(profile, seed)
   const proxy = parseProxy(
     options.proxyOverride ?? profile.proxy,
@@ -171,7 +151,6 @@ async function browserOptions(profile: DbProfileRow, profileDir: string, options
     headless: options.headless ?? false,
     releaseChannel: 'stable' as const,
     locale: 'en-US',
-    // Viewport matches the VNC desktop geometry so window and page agree.
     viewport: { width: BROWSER_WINDOW_WIDTH, height: BROWSER_WINDOW_HEIGHT },
     args: [
       `--disk-cache-size=${DISK_CACHE_BYTES}`,
@@ -180,20 +159,17 @@ async function browserOptions(profile: DbProfileRow, profileDir: string, options
       '--fingerprint-portable-cookies',
       `--fingerprint-screen-width=${BROWSER_WINDOW_WIDTH}`,
       `--fingerprint-screen-height=${BROWSER_WINDOW_HEIGHT}`,
-      // Manual sessions can expose DevTools without changing automation launches.
       ...(options.inspect
         ? ['--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1']
         : []),
     ],
     proxy,
     geoip: Boolean(proxy),
-    // Behavioral stealth: human mouse curves, typing rhythm, scroll shape.
     humanize: true,
     humanPreset: 'careful' as const,
     ...(process.env.CLOAKBROWSER_LICENSE_KEY
       ? { licenseKey: process.env.CLOAKBROWSER_LICENSE_KEY }
       : {}),
-    // lifecycle.ts owns signals and saves cookies before closing.
     launchOptions: {
       handleSIGINT: false,
       handleSIGTERM: false,
@@ -201,13 +177,11 @@ async function browserOptions(profile: DbProfileRow, profileDir: string, options
       env: {
         ...process.env,
         ...(options.display ? { DISPLAY: options.display } : {}),
-        // Scope the remote GTK file dialog to this profile's folder.
       },
     },
   }
 }
 
-/** Callers may report the timeout, but cancellation must still await cleanup. */
 export class BrowserLaunchTimeout extends Error {
   constructor(readonly cleanup: Promise<void>) {
     super('Browser launch timed out')
@@ -226,13 +200,6 @@ function withLaunchTimeout<T>(promise: Promise<T>, close: () => Promise<void>): 
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
 }
 
-/**
- * One-line binary report for the run log: which tier is actually on disk and
- * whether a key is present. A free tier is a supported Cloak configuration,
- * but this app targets Pro (the fingerprint-spoofing flags need the Pro
- * binary), so free is worth a warning here. Diagnostics only: never throws,
- * never prints the key.
- */
 export function cloakBinaryNote(): string {
   let tier = 'unknown'
   let version = ''
@@ -240,9 +207,7 @@ export function cloakBinaryNote(): string {
     const info = typeof binaryInfo === 'function' ? binaryInfo() : undefined
     if (info && typeof info.tier === 'string') tier = info.tier
     if (info && typeof info.version === 'string') version = info.version
-  } catch {
-    /* fall through with unknown tier */
-  }
+  } catch {}
   const key = (process.env.CLOAKBROWSER_LICENSE_KEY || '').trim() ? 'set' : 'missing'
   const label = `Cloak binary: ${tier}${version ? ` ${version}` : ''} (license key ${key})`
   if (tier !== 'pro' && tier !== 'unknown')
@@ -266,7 +231,6 @@ export async function openBrowserSession(
   })
   let profile: DbProfileRow | undefined
   try {
-    // Check under the deletion lock, before creating any directories.
     profile = (await profilesGetByName(profileName)) ?? undefined
     if (!profile) throw new Error(`Profile not found: ${profileName}`)
     redactCookieLogValues(...storedCookies(profile)
@@ -307,25 +271,18 @@ export async function openBrowserSession(
     resolveClosed = resolve
     rejectClosed = reject
   })
-  // Automation callers await close(); manual callers await closed.
   void closed.catch(() => undefined)
 
   const close = (): Promise<void> => {
-    // Defer work so reentrant browser events see the same shutdown promise.
     closing ??= Promise.resolve().then(async () => {
       signal.removeEventListener('abort', requestClose)
-      // Cloak cannot cancel preparation/launch. Keep every lease until it settles.
       if (launch) {
         try {
           context = await launch
-        } catch {
-          // A failed launch acquired no context; release its remaining resources.
-        }
+        } catch {}
       }
       const errors: unknown[] = []
       const steps = [
-        // Cancellation may close the browser while its first database write is still in flight.
-        // Drain that write before the profile lease can admit a replacement session.
         () => initialCookieSave?.catch(() => undefined),
         () => ready && !browserClosed && profile && context ? saveUnreadChatsAtClose(context, profile.id) : undefined,
         () => stopDomInspector?.(),
@@ -352,7 +309,6 @@ export async function openBrowserSession(
     return closing
   }
   const requestClose = () => {
-    // Startup owns cleanup until pending resource acquisitions have settled.
     if (!resourcesAcquired) return
     void close().catch(() => undefined)
   }
@@ -383,16 +339,12 @@ export async function openBrowserSession(
       ...options,
       display: display?.display ?? options.display,
     })
-    // The desktop bridge humanizes every page and hooks the unified engine's raw input.
     if (display && !options.inspect) launchOptions.humanize = false
     checkStartup()
-    // The license seat can lag a few seconds behind a clean close. Retry a
-    // genuinely-held seat briefly instead of failing the run over timing.
     let launchError: unknown
     for (let attempt = 0; attempt < 4; attempt++) {
       checkStartup()
       try {
-        // Cloak speaks native SOCKS5 with inline credentials, no local relay.
         launch = launchPersistentContext(launchOptions)
         context = await withLaunchTimeout(launch, close)
         launchError = undefined
@@ -416,12 +368,10 @@ export async function openBrowserSession(
       browserClosed = true
       requestClose()
     })
-    // All resources are acquired; shutdown can now interrupt page initialization.
     resourcesAcquired = true
     signal.addEventListener('abort', requestClose, { once: true })
     checkStartup()
     const cookies = storedCookies(profile)
-    // The saved jar replaces the persistent browser jar, including removals.
     await context.clearCookies()
     if (cookies.length) await context.addCookies(cookies)
     const page = context.pages()[0] || (await context.newPage())
@@ -431,12 +381,7 @@ export async function openBrowserSession(
         timeout: 45_000,
       })
     }
-    // New windows open with the address bar focused. Blurs it into the page
-    // and parks the cursor over content so wheel/keys hit the feed, not chrome.
     await focusPageContent(page)
-    // Capture refreshed HTTP-only sessionid on every open, not only shutdown.
-    // Best effort: close persists cookies again, so a refresh failure here
-    // must not abort the session launch.
     try {
       checkStartup()
       initialCookieSave = saveSession(profile, context, browserSessionId)
@@ -458,9 +403,7 @@ export async function openBrowserSession(
     ready = true
     return { context, page, profile, display, close, closed }
   } catch (error) {
-    // The timeout already started cleanup, which still owns the pending launch.
     if (error instanceof BrowserLaunchTimeout) throw error
-    // Complete partial startup cleanup without replacing the startup error.
     try {
       await close()
     } catch (cleanupError) {

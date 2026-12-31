@@ -1,7 +1,6 @@
 import WebSocket from 'ws'
 import { runtimeHeaders, runtimeUrl } from './runtime.js'
 
-/** A live socket owns a Rust resource. Closing it releases the resource after a crash too. */
 export function nativeLease<T>(
   route: string,
   args: object | undefined,

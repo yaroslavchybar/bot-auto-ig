@@ -8,7 +8,6 @@ import {
   withErrorHandling,
 } from './shared'
 
-/** Server-only bridge. Credential values arrive encrypted and leave through the same auth gate. */
 export function registerIgAccountRoutes(http: HttpRouter): void {
   const path = '/api/ig-accounts-store'
   registerPreflight(http, [path])

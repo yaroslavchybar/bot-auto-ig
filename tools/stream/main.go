@@ -1,4 +1,3 @@
-// A single authenticated display lease owns this viewer, input channel and encoder.
 package main
 
 import (
@@ -49,7 +48,6 @@ func main() {
 }
 
 func desktopSource(screen string, manual bool) []string {
-	// Manual sessions already show the local pointer. A second one in the video trails it.
 	drawMouse := "1"
 	if manual {
 		drawMouse = "0"
@@ -144,7 +142,6 @@ func stream(parent context.Context, ip string, offer webrtc.SessionDescription, 
 	case <-connected:
 	}
 
-	// Start capture only after ICE and DTLS succeed. FFmpeg handles RTP fragmentation.
 	socket, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		return err

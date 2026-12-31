@@ -16,8 +16,6 @@ const recipientSelector = (username: string) => {
   return `a:is(${hrefs.map(href => `[href="${href}" i]`).join(',')})`
 }
 
-// Find a recipient's chat across nested controls. One editor and one Close
-// control keep shared containers from matching a neighboring chat during loading.
 export const outreachMessagePopup = (page: Page, username: string) => {
   const recipient = page.locator(recipientSelector(username))
   const overlay = page.locator(editorSelector)
@@ -28,7 +26,6 @@ export const outreachMessagePopup = (page: Page, username: string) => {
   return overlay.or(inbox).last()
 }
 
-/** Find each article's nearest container with sender actions, allowing wrappers around the body. */
 const ownMessages = (page: Page, username: string, own: string) => {
   const article = '[role="article"][aria-roledescription="message"]'
   const labels = ['React to', 'Reply to', 'See more options for']
@@ -40,11 +37,9 @@ const ownMessages = (page: Page, username: string, own: string) => {
     .filter({ has: sender }).locator(article)
 }
 
-/** Only our message bodies count as delivery evidence, never drafts, previews, or incoming echoes. */
 export const outgoingMessageText = (page: Page, username: string, own: string, text: string) => ownMessages(page, username, own)
   .filter({ has: page.getByText(text, { exact: true }) })
 
-/** Sender labels identify our messages without reading text, colors, or sidebar previews. */
 export async function ownMessageState(page: Page, username: string, session: BrowseSession) {
   session.check()
   const popup = outreachMessagePopup(page, username)
@@ -71,7 +66,6 @@ export async function openOutreachMessage(page: Page, username: string, session:
   try {
     await composer.waitFor({ state: 'visible', timeout: session.timeout(20_000) })
   } catch (error) {
-    // Log structure only, never conversation contents or screenshots.
     const diagnostics = await Promise.allSettled([
       page.locator(editorSelector).filter({ visible: true }).count(), popup.count(),
     ])
@@ -85,12 +79,9 @@ export async function openOutreachMessage(page: Page, username: string, session:
   return composer
 }
 
-/** Keyboard events preserve the editor's state; Shift+Enter never sends a multiline draft. */
 export async function typeOutreachMessage(composer: Locator, message: string, session: BrowseSession) {
   redactLogValues(message)
   session.check()
-  // Cloak cannot resolve chained keyboard locators. Its page keyboard supports
-  // natural typing directly; keep the selected editor pinned and verify focus.
   const input = await composer.elementHandle({ timeout: session.timeout(5000) })
   if (!input) throw new Error('Message editor is detached or missing')
   const keyboard = composer.page().keyboard
@@ -113,7 +104,6 @@ export async function typeOutreachMessage(composer: Locator, message: string, se
     }
     session.check()
     const actual = (await input.innerText()).replace(/\r\n?/g, '\n')
-    // Lexical leaves a line-break paragraph in an empty editor.
     if (draft ? actual !== draft : actual.trim() !== '')
       throw new Error('Message draft does not match the prepared text')
   } finally {
@@ -145,7 +135,6 @@ export async function closeOutreachMessage(page: Page, username: string, session
   }
   const popup = outreachMessagePopup(page, username)
   const messages = page.getByRole('heading', { name: 'Messages', exact: true }).filter({ visible: true }).last()
-  // Inbox navigation restores either the recipient chat or the Messages list asynchronously.
   if (fromInbox) {
     try {
       await popup.or(messages).first().waitFor({ state: 'visible', timeout: session.timeout(5000) })

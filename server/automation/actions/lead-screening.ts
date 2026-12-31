@@ -7,14 +7,10 @@ import { requestOpenRouterDecision } from './openrouter-decision.js'
 import { addLogContext } from '../../shared/logger.js'
 import sharp from 'sharp'
 import { captureViewportScreenshot } from './screenshot.js'
-/** Skip when visible non-English text reaches this probability. */
 export const LEAD_NON_ENGLISH_MIN_PROBABILITY = 0.7
-/** Whole screening budget: one category request plus the male follow check. */
 const SCREENING_TIMEOUT = 30_000
-/** Jev rejects images wider than this, so crop wider captures in memory. */
 const MAX_IMAGE_WIDTH = 1568
 export type LeadCategory = 'male' | 'female' | 'business'
-/** `englishTextCheckPassed` is set only for male accounts; other categories never get the check. */
 export type LeadDecision = {
   category: LeadCategory
   confidence: number
@@ -24,7 +20,6 @@ export type LeadDecision = {
 const categories = SCREENING_CHOICES
 type DecisionOptions = { key?: string; fetcher?: typeof fetch }
 
-/** The running automation's prompts and model order, with the built-in defaults as fallback. */
 const state = (screenshot: Buffer, settings: ProfileScreeningSettings) => [
   settings.state,
   {
@@ -40,7 +35,6 @@ const questions = (settings: ProfileScreeningSettings) => ({
   },
 })
 
-/** One model, one screenshot: the highest of male, female and business wins. */
 async function classify(
   model: string,
   screenshot: Buffer,
@@ -77,7 +71,6 @@ async function classify(
   return { category: categories[best], confidence: scores[best] }
 }
 
-/** Reject only detected non-English text; missing text passes this language check. */
 async function checkFollowEligibility(
   screenshot: Buffer,
   settings: ProfileScreeningSettings,
@@ -107,12 +100,6 @@ async function checkFollowEligibility(
   return answer.noul < LEAD_NON_ENGLISH_MIN_PROBABILITY
 }
 
-/**
- * Classify one profile from its screenshot alone: the highest of male, female and business wins.
- * The model reads username, full name, bio, profile picture and visible posts from that image.
- * A refused screening skips the lead for good; any other failure stays retryable.
- * A male account is then checked again for non-English text.
- */
 export async function decideLead(
   screenshot: Buffer,
   timeout: number,
@@ -131,7 +118,6 @@ export async function decideLead(
   return { ...decision, englishTextCheckPassed: await checkFollowEligibility(screenshot, settings, remaining, options) }
 }
 
-/** Capture the loaded recipient once, with the same session deadline as outreach. */
 export async function screenLead(
   page: Page,
   username: string,

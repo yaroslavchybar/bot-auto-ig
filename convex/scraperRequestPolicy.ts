@@ -3,7 +3,6 @@ export const REQUEST_HOUR = 3_600_000
 const DAY = 24 * REQUEST_HOUR
 const ACTIVE_HOURS = 16
 
-/** A stable randomized wake time between 06:00 and 10:00 for each session. */
 export function sessionWakeMinute(profileId: string): number {
   let hash = 2166136261
   for (const char of profileId) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
@@ -38,7 +37,6 @@ function utcClock(local: number, timezone: string): number {
   return utc
 }
 
-/** Local wake times follow DST; requests never trigger work just to fill a quota. */
 export function sessionWindow(profileId: string, timezone: string, now: number) {
   const wakeMinute = sessionWakeMinute(profileId)
   const localDay = Math.floor(localClock(now, timezone) / DAY) * DAY

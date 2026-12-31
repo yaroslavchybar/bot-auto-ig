@@ -2,7 +2,6 @@ import * as React from 'react'
 
 import { cn } from '@/lib/utils'
 
-// `containerClassName` styles the scroll wrapper, e.g. a flex-1 height inside a fixed-height card.
 const Table = ({
   ref,
   className,
@@ -18,7 +17,6 @@ const Table = ({
 )
 Table.displayName = 'Table'
 
-// Sticky headers need an opaque background to cover rows scrolling underneath.
 const TableHeader = ({
   ref,
   className,

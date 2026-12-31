@@ -2,7 +2,6 @@ import { sleep, type StopCheck } from './shared.js'
 
 export class SessionEnded extends Error {}
 
-/** One clock for every wait and action in a browsing session. */
 export class BrowseSession {
   constructor(readonly end = Infinity, private readonly shouldStop: StopCheck = () => false) {}
 

@@ -21,7 +21,8 @@
     "test:convex": "vp test run",
     "test:server": "bun --no-orphans test --parallel=2 server",
     "typecheck": "bun run --filter anti-server typecheck && bun run --filter frontend typecheck && bun check -p convex/tsconfig.json",
-    "lint": "vp lint .",
+    "check:comments": "node .github/scripts/check-comments.mjs",
+    "lint": "bun run check:comments && vp lint .",
     "format": "bun fmt .",
     "format:check": "bun fmt --check .",
     "build:rust": "cargo build --release --workspace --locked"
@@ -30,8 +31,13 @@
     "convex": "^1.48.0"
   },
   "devDependencies": {
+    "@lezer/go": "^1.0.3",
+    "@lezer/rust": "^1.0.3",
     "@types/node": "^26.6.5",
     "convex-test": "0.0.64",
+    "oxc-parser": "^0.152.0",
+    "parse5": "^8.1.1",
+    "postcss": "^8.5.31",
     "typescript": "7.0.2",
     "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
     "vite-plus": "1.4.0"

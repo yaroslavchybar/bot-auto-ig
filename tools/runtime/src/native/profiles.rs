@@ -175,7 +175,6 @@ impl Profiles {
             if row["inUse"] != true && row["status"] != "running" {
                 continue;
             }
-            // Ad-hoc login sessions also hold this lock, even without a supervised process.
             let Ok(_locks) = self.locks(vec![text(row, "name").into()]).await else {
                 continue;
             };
@@ -249,7 +248,6 @@ pub(crate) async fn acquire_locks(root: PathBuf, names: Vec<String>) -> Result<V
         .await
         .map_err(|_| Failure::unavailable("Profile lock task failed"))?
 }
-// Keep the SQLite files permanently: unlinking one would create a second lock inode.
 fn lock_names(root: &Path, mut names: Vec<String>) -> Result<Vec<Connection>> {
     for name in &names {
         validate_name(name)?;
@@ -364,7 +362,6 @@ pub async fn lease(State(state): State<Arc<Profiles>>, ws: WebSocketUpgrade) -> 
                     let mut status = json!({"name":name,"status":"running","inUse":true,
                         "browserSessionId":browser_session_id,"profileId":profile["id"],
                         "previousBrowserSessionRevision":profile["browserSessionRevision"].as_u64().unwrap_or(0)});
-                    // One owner performs claim, readiness and release in order, under the same lock.
                     let startup_error = match state.api.convex_retry(Method::POST, "/api/profiles/sync-status", Some(&status)).await {
                         Ok(response) if response["ok"] == true => None,
                         Ok(_) => Some("Browser ownership changed during startup".to_owned()),
@@ -374,7 +371,6 @@ pub async fn lease(State(state): State<Arc<Profiles>>, ws: WebSocketUpgrade) -> 
                         socket.send(Message::Text(json!({"ready":true,"browserSessionId":browser_session_id}).to_string().into()))).await, Ok(Ok(()))) {
                         super::displays::lifetime(&mut socket).await
                     } else { false };
-                    // Also retire uncertain claims: an HTTP timeout may precede its database commit.
                     status["status"] = json!("idle");
                     status["inUse"] = json!(false);
                     let recovery_error = state.api.convex_retry(Method::POST, "/api/profiles/sync-status", Some(&status)).await.err();
@@ -395,7 +391,6 @@ pub async fn lease(State(state): State<Arc<Profiles>>, ws: WebSocketUpgrade) -> 
         })
 }
 async fn close_lease(socket: &mut WebSocket, reply: Value) {
-    // Drain the close handshake so unread pongs cannot reset the acknowledgement on Windows.
     let _ = tokio::time::timeout(Duration::from_secs(5), async {
         socket.send(Message::Text(reply.to_string().into())).await?;
         socket.send(Message::Close(None)).await?;
@@ -790,7 +785,6 @@ mod tests {
         let processes = Processes::new(api.clone(), root.path().into());
         let profiles = Profiles::new(api, processes.clone(), root.path().into());
         processes.start_manual("B").await.unwrap();
-        // Cover both a live browser's destination lock and a rejected database rename.
         let lock = lock_names(root.path(), vec!["B".into()]).unwrap();
         assert_eq!(
             profiles

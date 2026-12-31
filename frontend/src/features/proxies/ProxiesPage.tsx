@@ -34,7 +34,6 @@ export function ProxiesPage() {
     if (next !== tab) navigate(`/proxies?tab=${next}`)
   }
   const state = useProxiesPage(tab === 'proxies')
-  // Desktop: toolbar controls share the app header. Mobile: they stay above the table.
   const headerSlot = useHeaderToolbarSlot('proxies-header-slot', 480)
   const toolbarInHeader = Boolean(headerSlot)
   const importMany = useMutation(api.proxies.importMany)
@@ -338,7 +337,6 @@ export function ProxiesPage() {
   )
 }
 
-/* Import and Add buttons. Shown in the app header on desktop and above the table on mobile. */
 function ProxyActions({
   className,
   importing,

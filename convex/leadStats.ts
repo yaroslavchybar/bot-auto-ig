@@ -19,7 +19,6 @@ function countsFor(lead: Lead | null): Counts {
   }
 }
 
-/** Accumulate changes locally so a batch writes the small counter only once. */
 export class LeadStatsChanges {
   private delta = empty()
   private changed = false
@@ -34,7 +33,6 @@ export class LeadStatsChanges {
   async flush(ctx: MutationCtx) {
     if (!this.changed) return
     const state = await ctx.db.query('leadStats').unique()
-    // First Analytics visit backfills existing data; ordinary writes need no migration scan.
     if (!state) return
     if (!state.backfillComplete) {
       await ctx.db.patch(state._id, { dataRevision: state.dataRevision + 1 })
@@ -47,7 +45,6 @@ export class LeadStatsChanges {
   }
 }
 
-/** Idempotent initialization; a failed scheduled page can resume on the next visit. */
 export const initialize = mutation({
   args: {},
   handler: async (ctx) => {
@@ -76,7 +73,6 @@ export const initialize = mutation({
   },
 })
 
-/** Bounded initial scan restarts if lead counters change between pages. */
 export const backfill = internalMutation({
   args: { cursor: v.union(v.string(), v.null()) },
   handler: async (ctx, { cursor }) => {

@@ -35,7 +35,6 @@ export class RequestIdentityError extends Error {
   override name = 'RequestIdentityError'
 }
 
-/** Only read the thread header, never a username mentioned inside a received message. */
 export async function requestIdentity(page: Page): Promise<RequestIdentity> {
   const threadId = new URL(page.url()).pathname.match(/^\/direct\/t\/(\d{1,40})\/?$/)?.[1]
   const header = page.locator('main a[aria-label^="Open the profile page of "]').filter({ has: page.locator('h2') }).first()
@@ -61,7 +60,6 @@ export async function openRequests(page: Page, session: BrowseSession): Promise<
   return true
 }
 
-/** Accept first, including Instagram's Primary/General picker, then verify the same recipient's editor. */
 export async function acceptRequest(page: Page, identity: RequestIdentity, session: BrowseSession) {
   session.check()
   if (!sameIdentity(await requestIdentity(page), identity)) throw new RequestIdentityError('Message request identity changed')
@@ -82,7 +80,6 @@ export async function acceptRequest(page: Page, identity: RequestIdentity, sessi
   return composer
 }
 
-/** One saved-message reply per incoming request; accepted-but-unsent work survives interruptions. */
 export async function replyToMessageRequests(automationId: string, profileId: string, page: Page,
   session: BrowseSession, log: ActionLogger, deps = dependencies) {
   const context = { automationId, profileId }
@@ -135,7 +132,6 @@ export async function replyToMessageRequests(automationId: string, profileId: st
         await deps.check(page, session)
         session.check()
         if (!sameIdentity(await deps.identity(page), identity)) throw new RequestIdentityError('Request recipient changed before Send')
-        // An unacknowledged claim is never safe to retry automatically.
         let authorized: boolean
         try { authorized = await deps.begin(args) }
         catch (error) { throw new Error('Delivery authorization needs review: Request reply claim was not acknowledged', { cause: error }) }

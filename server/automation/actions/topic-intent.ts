@@ -23,7 +23,6 @@ export type TopicMatcher = (
   target: Locator,
 ) => Promise<boolean>
 
-/** Classify visible subject matter from an image using the same format as lead screening. */
 export async function decideTopic(
   input: TopicInput,
   timeout = TOPIC_DECISION_TIMEOUT,
@@ -62,7 +61,6 @@ export async function decideTopic(
   return { related: confidence >= TOPIC_CONFIDENCE, confidence }
 }
 
-/** Capture only the target's visible area, without auto-scrolling or saving an image to disk. */
 export async function captureTopicScreenshot(target: Locator, session: BrowseSession): Promise<Buffer> {
   session.check()
   const element = await target.elementHandle({ timeout: session.timeout(3000) })
@@ -84,7 +82,6 @@ export async function captureTopicScreenshot(target: Locator, session: BrowseSes
   } finally { await element.dispose().catch(() => {}) }
 }
 
-/** Reuse the same item's decision for viewing and engagement; never cache across changing DOM items. */
 export function createTopicMatcher(request = decideTopic, capture = captureTopicScreenshot,
   minimumConfidence = TOPIC_CONFIDENCE): TopicMatcher {
   const cache = new WeakMap<TopicContext, Map<string, Promise<boolean>>>()

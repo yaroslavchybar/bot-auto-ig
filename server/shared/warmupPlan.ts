@@ -1,7 +1,6 @@
 export type WarmupActivityCounts = { likes: number; profiles: number; reels: number; stories: number; follows?: number; saves?: number; comments?: number }
 export const emptyWarmupActivity = (): Required<WarmupActivityCounts> => ({ likes: 0, profiles: 0, reels: 0, stories: 0, follows: 0, saves: 0, comments: 0 })
 
-/** Draw daily action ceilings. Stories and Reels use session time and only record view counts. */
 export function warmupActivityPlan(day: number, random = Math.random): Required<WarmupActivityCounts> {
   const pick = (min: number, max: number) => min + Math.floor(random() * (max - min + 1))
   if (day > 7) return { likes: pick(2, 6), follows: 0, profiles: pick(1, 4), reels: 0,
@@ -13,9 +12,7 @@ export function warmupActivityPlan(day: number, random = Math.random): Required<
     stories: 0, saves: 0, comments: day <= 1 ? 0 : pick(1, 3) }
 }
 
-/** Shared by every browsing chunk and reel detour in one reservation. */
 export class WarmupActivityBudget {
-  // Local evidence of viewing/scrolling, used to separate follow actions.
   browsed = 0
   readonly used: Required<WarmupActivityCounts>
   readonly plan: Required<WarmupActivityCounts>
@@ -26,7 +23,6 @@ export class WarmupActivityBudget {
     this.initial = { ...this.used }
   }
   remaining(kind: keyof WarmupActivityCounts) { return Math.max(0, this.plan[kind] - this.used[kind]) }
-  // Count attempts before input, so failed or uncertain actions do not cause extra retries.
   take(kind: keyof WarmupActivityCounts): boolean {
     if (!this.remaining(kind)) return false
     this.used[kind]++

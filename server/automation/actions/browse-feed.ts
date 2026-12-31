@@ -26,7 +26,6 @@ export type FeedSessionContext = {
 export type FeedState = { next: 'home' | 'reels'; homeSeen: Set<string>; reelsSeen: Set<string> }
 const contentDependencies = { home: browseHomeFeed, openReels, reels: watchReels, now: Date.now, random }
 
-/** Home and Reels are sibling actions; neither surface owns navigation to the other. */
 export async function browseContent(page: Page, end: number, config: Record<string, unknown>, budget: WarmupActivityBudget,
   state: FeedState, log: ActionLogger, stopped: StopCheck, deps = contentDependencies): Promise<SessionResult['reason']> {
   const home = config.browse_home_feed !== false, reels = config.scroll_reels !== false
@@ -73,7 +72,6 @@ const dependencies = { content: browseContent, stories: watchStories, check: ass
   home: backToFeed, openReels, follow: followTopicAccounts,
   terms: topicSearchTerms, waitForOutreach: waitForReelOutreach, visitDuringPause: visitOutreachPausePage, now: Date.now, random, sleep }
 
-/** One browsing flow owns startup checks, Stories, content, follows/DMs, and scheduled cleanup. */
 export async function runBrowseFeedSession(page: Page, context: FeedSessionContext, log: ActionLogger, shouldStop: StopCheck,
   activity?: SessionActivity, startupNotifications?: (session: BrowseSession, day: number, unread?: boolean) => Promise<void>, deps = dependencies
 ): Promise<SessionResult['reason']> {
@@ -87,7 +85,6 @@ export async function runBrowseFeedSession(page: Page, context: FeedSessionConte
     if (deps.now() >= end || stopped()) return stopped() ? 'stopped' : 'stalled'
     const before = budget.browsed
     const result = await deps.content(page, end, config, budget, state, log, shouldStop)
-    // A final short slice can expire before a complete view is counted.
     if (result === 'finished' && budget.browsed === before && deps.now() < end) return 'stalled'
     return result
   }
@@ -101,7 +98,6 @@ export async function runBrowseFeedSession(page: Page, context: FeedSessionConte
     if (startupNotifications) unreadNotifications = true
     else await deps.notifications(page, log, session)
   }
-  // Daily conversion tracking must also see follow-backs from an already-read notification panel.
   if (startupNotifications) await startupNotifications(session, day, unreadNotifications)
   else if (unreadNotifications) await deps.notifications(page, log, session)
   if (stopped()) return 'stopped'
@@ -140,7 +136,6 @@ export async function runBrowseFeedSession(page: Page, context: FeedSessionConte
     waitForOutreach: (until: number) => deps.waitForOutreach(page, until, config, session, log),
     visitDuringPause: (destination: 'profile' | 'dms', until: number) =>
       deps.visitDuringPause(page, destination, until, session, log) }
-  // The routine callback schedules follow/DM batches and unfollows through this same browse function.
   return activity ? activity(available) : browseUntilEnd(available, {
     now: deps.now, stopped: shouldStop, random: deps.random, sleep: deps.sleep, log,
   })

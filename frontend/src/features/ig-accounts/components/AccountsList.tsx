@@ -85,8 +85,6 @@ function accountDetail(account: Account): string | undefined {
   return undefined
 }
 
-/* ── Mobile card ── */
-
 function AccountMobileCard({
   account,
   onSelect,
@@ -127,8 +125,6 @@ function AccountMobileCard({
     </div>
   )
 }
-
-/* ── Desktop row ── */
 
 function AccountDesktopRow({
   account,
@@ -177,8 +173,6 @@ function AccountDesktopRow({
     </TableRow>
   )
 }
-
-/* ── Main component ── */
 
 export function AccountsList({
   accounts,

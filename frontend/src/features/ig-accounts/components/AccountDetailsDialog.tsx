@@ -222,7 +222,6 @@ function WarmupStages({
     },
   ]
 
-  // First incomplete stage is where the profile is right now.
   const currentIndex = stages.findIndex((stage) => stage.state !== 'done')
   const pendingKind = progress.pending?.kind
   const attentionStage = stages.find(stage => stage.id === pendingKind)

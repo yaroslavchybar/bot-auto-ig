@@ -16,8 +16,6 @@ export function attachRfbListeners(
     setOverlay(null)
   })
   rfb.addEventListener('disconnect', () => {
-    // noVNC also marks server-initiated closes as clean. Only our own cleanup
-    // or a terminal handshake error should prevent reconnecting.
     if (!lifecycle.disposed && !lifecycle.terminalFailure) scheduleReconnect()
   })
   rfb.addEventListener('securityfailure', (event) => {

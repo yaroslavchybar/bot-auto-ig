@@ -146,7 +146,6 @@ test('bare host:port values dedup against canonical rows', async () => {
 
 test('edits that keep the current proxy pass even at the limit', async () => {
   const t = createConvexTest()
-  // Direct inserts simulate profiles saved before the limit existed.
   let firstId: unknown
   for (const name of ['Legacy A', 'Legacy B']) {
     const row = await insertDoc(t, 'profiles', {

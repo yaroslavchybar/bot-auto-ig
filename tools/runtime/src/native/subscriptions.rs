@@ -71,7 +71,6 @@ pub fn value(result: FunctionResult) -> Result<Value> {
         _ => Err(Failure::unavailable("Convex query failed")),
     }
 }
-// Convex represents all numbers as f64. Native timestamps and counters use integers.
 fn normalize_numbers(value: &mut Value) {
     match value {
         Value::Number(number) => {
@@ -110,7 +109,6 @@ fn allowed(name: &str) -> bool {
 #[cfg(test)]
 mod tests;
 
-/// A local socket owns its upstream subscription; dropping it unsubscribes at Convex.
 pub async fn upgrade(State(state): State<Arc<Subscriptions>>, ws: WebSocketUpgrade) -> Response {
     let Ok(permit) = state.slots.clone().try_acquire_owned() else {
         return axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response();

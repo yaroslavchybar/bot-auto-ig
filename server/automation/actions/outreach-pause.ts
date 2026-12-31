@@ -9,7 +9,6 @@ import { isTemporaryUiError } from './ui-errors.js'
 export type PauseDestination = 'profile' | 'dms'
 const dependencies = { click: clickLiveAction, check: assertInstagramReady }
 
-/** Click a sidebar destination within the existing pause; the caller waits out the remaining time. */
 export async function visitOutreachPausePage(page: Page, destination: PauseDestination, until: number,
   parent: BrowseSession, log: ActionLogger, deps = dependencies): Promise<void> {
   parent.check()

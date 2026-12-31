@@ -6,7 +6,6 @@ export function warmupTopics(value: unknown): string[] {
   }))]
 }
 
-/** Stop before neighboring reels or the page root; never match sidebar/background text. */
 export function reelPostContext(video: Element): Pick<FeedPostContext, 'text' | 'relationship'> {
   let box = video
   while (box.parentElement && !box.parentElement.matches('main, body, html') &&
@@ -15,7 +14,6 @@ export function reelPostContext(video: Element): Pick<FeedPostContext, 'text' | 
     /^\/[\w.]+\/(?:reels\/)?$/.test(link.getAttribute('href') ?? '') && link.textContent?.trim())
   const followLabel = /^(?:follow|follow back|following)$/i
   let row = author?.parentElement ?? null
-  // The name and Follow control share a row; stop before captions, videos or other accounts.
   while (row?.parentElement && row.parentElement !== box &&
     !row.parentElement.querySelector('video') &&
     Array.from(row.parentElement.querySelectorAll('a[href]')).every(link => link.getAttribute('href') === author?.getAttribute('href')) &&
@@ -36,7 +34,6 @@ export function reelPostContext(video: Element): Pick<FeedPostContext, 'text' | 
 
 export type FeedPostContext = { text: string; relationship: 'followed' | 'not-followed' | 'unknown'; sponsored: boolean }
 
-/** Read the author row only; Follow buttons in captions/comments belong to other people. */
 export function feedPostContext(article: Element): FeedPostContext {
   const author = Array.from(article.querySelectorAll('a[href]')).find(link =>
     /^\/[\w.]+\/$/.test(link.getAttribute('href') ?? '') && link.textContent?.trim())
@@ -59,12 +56,10 @@ export function feedPostContext(article: Element): FeedPostContext {
       .map(link => link.getAttribute('href')).join(' ')}` }
 }
 
-/** Selected interests apply to every author; blank interests allow passive viewing. */
 export function feedPostMatches(_context: Pick<FeedPostContext, 'text' | 'relationship'>, topics: readonly string[], related = false): boolean {
   return !topics.length || related
 }
 
-/** Engagement always requires positive screenshot evidence for a selected interest. */
 export function engagementMatches(_context: Pick<FeedPostContext, 'text' | 'relationship'>, topics: readonly string[], related = false): boolean {
   return topics.length > 0 && related
 }

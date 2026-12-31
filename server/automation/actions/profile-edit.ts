@@ -33,7 +33,6 @@ async function returnToInstagram(page: Page, session: BrowseSession): Promise<vo
   })
 }
 
-/** Use the current browser's own account; never edit another Accounts Center profile. */
 export async function editProfileInBrowser(
   page: Page,
   task: ProfileEditTask,
@@ -68,7 +67,7 @@ export async function editProfileInBrowser(
         .waitFor({ state: 'visible', timeout: session.timeout(10_000) })
       const input = page.locator('main input[type="file"][accept*="image/jpeg"]').first()
       session.check()
-      submitted = true // Selecting a file immediately starts the upload.
+      submitted = true
       await input.setInputFiles(
         {
           name: path.basename(task.path),
@@ -82,7 +81,6 @@ export async function editProfileInBrowser(
         session.check()
         const after = await photo.locator('img').getAttribute('src')
         if (after && after !== before && !/^(blob|data):/.test(after)) {
-          // Reload only after the uploaded image has a server URL; a local preview is not confirmation.
           await page.reload({ waitUntil: 'domcontentloaded', timeout: session.timeout(20_000) })
           await photo.waitFor({ state: 'visible', timeout: session.timeout(15_000) })
           const persisted = await photo.locator('img').getAttribute('src')
@@ -163,7 +161,6 @@ export async function editProfileInBrowser(
         session.timeout(5_000),
       )
     }
-    // Verify the saved profile after returning from Accounts Center, not the draft input.
     await returnToInstagram(page, session)
     await page.reload({ waitUntil: 'domcontentloaded', timeout: session.timeout(20_000) })
     if (!(await openOwnProfile(page, log, session)))

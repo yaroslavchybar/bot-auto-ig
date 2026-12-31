@@ -4,7 +4,6 @@ import { useCursorPage, useDebouncedSearch, usePageSize } from '@/hooks/use-curs
 import { type CursorPage } from '../../../../../server/shared/pagination'
 import type { Account } from '../components/AccountsList'
 
-// Changing the page size resets paging to page 1 because it is part of the cursor key.
 export function useAccountsPage(value: string, profileId?: string, enabled = true) {
   const search = useDebouncedSearch(value)
   const [pageSize, setPageSize] = usePageSize('ig-accounts')

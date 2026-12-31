@@ -56,7 +56,6 @@ fn check_dimensions(width: u32, height: u32) -> Result<(), String> {
     Ok(())
 }
 
-/// Validate headers before decoding; one source frame is reused for every variant.
 fn decode_source(input: &Path) -> Result<RgbImage, String> {
     if fs::metadata(input)
         .map_err(|_| "Source image is missing")?
@@ -99,7 +98,6 @@ fn fingerprint(bytes: &[u8]) -> u64 {
     })
 }
 
-/// Compare decoded JPEG pixels, so metadata or encoding alone cannot establish uniqueness.
 fn pixel_fingerprint(image: &RgbImage) -> u64 {
     fingerprint(image.as_raw())
 }
@@ -123,7 +121,6 @@ fn sample(image: &RgbImage, x: f64, y: f64) -> [f64; 3] {
     })
 }
 
-/// Fuse rotation, crop, resize and color changes into one bounded output frame.
 fn make_variant(
     source: &RgbImage,
     rng: &mut Rng,
@@ -174,7 +171,6 @@ fn make_variant(
     Ok(())
 }
 
-/// Verification replaces the working pixels, avoiding a second decoded RGB frame.
 fn verify_pixels(encoded: &[u8], output: &mut RgbImage) -> Result<u64, String> {
     let decoder = image::codecs::jpeg::JpegDecoder::new(Cursor::new(encoded))
         .map_err(|_| "Could not verify variant pixels")?;
@@ -213,7 +209,6 @@ fn exif_field(
     field
 }
 
-/// Write JPEG and capture metadata once, without copying or rereading the JPEG.
 fn write_variant(path: &Path, bytes: &[u8], rng: &mut Rng) -> Result<u64, String> {
     const MODELS: [&str; 6] = [
         "iPhone 11",

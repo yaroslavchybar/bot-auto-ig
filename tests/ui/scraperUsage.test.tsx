@@ -371,7 +371,6 @@ test('monitor duration is fixed and live source updates identify the active post
   await view.render(<ScrapeSourcesView />)
   expect(days.value).toBe('1')
   expect(button('Save')).toBeUndefined()
-  // Removing the source also unmounts its posts subscription.
   mocks.sources = []
   mocks.lists = [{ ...mocks.lists[0] }]
   await view.render(<ScrapeSourcesView />)
@@ -525,7 +524,6 @@ for (const hasTailMatch of [false, true]) test(`refresh revisits skipped head ba
   expect(lastQuery()).toMatchObject({ search: 'alice', paginationOpts: { cursor: 'tail' } })
   expect(view.container.textContent).toContain('Page 1')
   expect(previous().disabled).toBe(true)
-  // A new or enriched match belongs to a range the current query no longer watches.
   mocks.leadPages.start = { page: [lead('alice_new')], isDone: false, continueCursor: 'middle' }
   await act(async () => mocks.notifyLeads())
   expect(view.container.textContent).not.toContain('@alice_new')
@@ -581,7 +579,6 @@ for (const isDone of [false, true]) test(`live lead growth stays bounded without
   }
   await act(async () => button('Previous').click())
   expect(rows()).toEqual(leads.slice(100, 200).map(lead => `@${lead.username}`))
-  // A shrinking range must not strand the user on an empty local chunk.
   mocks.leadPages.start = { page: leads.slice(0, 90), isDone, continueCursor: 'after-live-range' }
   await act(async () => mocks.notifyLeads())
   expect(rows()).toHaveLength(90)
@@ -609,7 +606,6 @@ for (const startCursor of [null, 'range-start']) test(`Previous restores overflo
       journalLost = true
       return { page: [{ ...leads[0], username: 'later' }], isDone: true, continueCursor: 'end' }
     }
-    // A resubscription starts at 100 rows unless the original boundary is supplied.
     return {
       page: grown && (!journalLost || endCursor === 'after-range') ? leads : leads.slice(0, 100),
       isDone: endCursor !== undefined,

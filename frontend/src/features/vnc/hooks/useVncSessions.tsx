@@ -53,7 +53,6 @@ function useVncSessionSource(enabled: boolean) {
   const handleSocketEvent = useCallback(
     (event: unknown) => {
       if (!isSessionEvent(event)) return
-      // Snapshot merging preserves scores; only membership changes invalidate the fetch.
       if ((event as { type: string }).type !== 'session_decision') snapshots.invalidate()
       setSessions((current) => applyDisplayEvent(current, event))
     },
@@ -81,8 +80,6 @@ function useVncSessionSource(enabled: boolean) {
     }
 
     let disposed = false
-    // Auto-refresh: fast poll while disconnected, slow re-sync while
-    // connected so a missed socket event still heals without any button.
     const poll = async () => {
       await refresh()
       if (!disposed) {

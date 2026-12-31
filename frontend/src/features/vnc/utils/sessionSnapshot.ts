@@ -1,4 +1,3 @@
-// A poll started before a socket event must not replace that newer state.
 export function createSessionSnapshotGuard() {
   let revision = 0
   let request = 0

@@ -36,7 +36,6 @@ export const statusValidator = v.union(
 	v.literal("cancelled")
 );
 
-/** Marks the automation pending and clears previous run state. */
 export async function prepareAutomationRun(ctx: MutationCtx, automation: Doc<'automations'>) {
   if (automation.status === 'running' || automation.status === 'pending') {
     throw new DomainError('CONFLICT', 'Automation is already running or pending');

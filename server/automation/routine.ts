@@ -78,7 +78,6 @@ const dependencies = {
   browseLeadPosts,
 };
 
-/** Check membership at action boundaries; live subscriptions stop active work. */
 export async function runRoutineSession(
   automation: DbAutomationRow,
   profileId: string,
@@ -116,8 +115,6 @@ export async function runRoutineSession(
   const timeout = (ms: number) => Math.max(1, Math.min(ms, deadline - deps.now()));
   const shouldStop = () => deps.now() >= deadline || stopped() || !allowed || Boolean(liveAccess && !liveAccess());
   const followIfNeeded = async (leadId: string, date: string, markAttempted: () => void) => {
-    // Wait for the profile relationship controls before deciding whether to follow.
-    // Existing follows and requests are never claimed as automation-created follows.
     if (await isFollowing(page)) return false;
     const follow = followButton(page);
     await check();
@@ -203,7 +200,6 @@ export async function runRoutineSession(
         if (shouldStop()) return 'stopped';
         let outreachRemaining = outreachTarget.remaining;
         let preferDm = true;
-        // Only new follows consume quota; notification-backed DMs share the session time.
         return scheduleRoutine(session, {
           target: async () => ({ target: outreachRemaining + dms.length, remaining: outreachRemaining + dms.length, sent: 0,
           }),
@@ -231,7 +227,6 @@ export async function runRoutineSession(
                 try { return await action(); }
                 finally { scope.add({ [`${stage}Ms`]: Math.max(0, deps.now() - started) }); }
               };
-              // Post browsing finishes before the composer opens; Send still needs fresh authorization.
               let sendAttempted = false, deliveryConfirmed = false, followedNow = false;
               let messageOpened = false;
               let followAttempted = false, screeningFinished = false;
@@ -350,7 +345,6 @@ export async function runRoutineSession(
                         await check()
                         if (!(error instanceof SessionEnded) && !isTemporaryUiError(error)) throw error
                         log({ event: 'automation.lead_posts.skipped', targetUsername: attempt.username, error })
-                        // Restore the exact recipient if a viewer failed to close or navigation changed.
                         await page.goto(`https://www.instagram.com/${attempt.username}/`, {
                           waitUntil: 'domcontentloaded', timeout: timeout(15_000),
                         })
@@ -401,7 +395,6 @@ export async function runRoutineSession(
                 let sent = false;
                 let blocked = false;
                 const finalizeDelivery = async () => {
-                  // A lost authorization response may still have committed the claim.
                   if (authorized === false) return;
                   if (authorized === undefined || !sendAttempted)
                     issue ??= 'Delivery authorization needs review. Check Instagram before resuming; the lead will not be retried.';
@@ -410,7 +403,6 @@ export async function runRoutineSession(
                   } catch (error) {
                     issue ??= 'Delivery result could not be saved. Check Instagram before resuming.';
                     if (authorized === true) throw error;
-                    // Keep the original authorization error when reconciliation also fails.
                     log({ event: 'automation.routine.dm_authorization_recovery_failed', leadId: attempt.leadId, error, outcome: 'error' });
                   }
                 };
@@ -435,7 +427,6 @@ export async function runRoutineSession(
                     if (shouldStop()) throw new SessionEnded('Stopped before completing messages');
                     sendAttempted = true;
                     await timed('dmSend', () => deps.sendMessage(page, attempt.username, messaging));
-                    // Repeated text must produce another outgoing bubble before continuing.
                     await text.nth(previousMessages).waitFor({ state: 'visible', timeout: 15_000 });
                     if (await messageWasBlocked(page)) { blocked = true; break; }
                     confirmedMessages++;
@@ -480,8 +471,6 @@ export async function runRoutineSession(
                   } catch (error) {
                     log({ event: 'automation.routine.dm_close_failed', targetUsername: attempt.username, error });
                     scope.add({ outcome: 'error', error, result: 'dm_close_failed' });
-                    // Stop before another recipient can browse underneath the surviving popup.
-                    // Preserve any delivery error already propagating from the main operation.
                     if (!shouldStop()) {
                       allowed = false;
                       issue ??= 'Message popup could not be closed. Check Instagram before resuming.';

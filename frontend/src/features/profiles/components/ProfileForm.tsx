@@ -40,8 +40,6 @@ interface FieldProps {
   setLocalError: (error: string | null) => void
 }
 
-/* ── Profile Name Field ── */
-
 function ProfileNameField({ draft, saving, setDraft, setLocalError }: FieldProps) {
   return (
     <div className="grid gap-1.5">
@@ -65,8 +63,6 @@ function ProfileNameField({ draft, saving, setDraft, setLocalError }: FieldProps
     </div>
   )
 }
-
-/* ── Cookies Field ── */
 
 function CookiesField({ draft, saving, setDraft, setLocalError }: FieldProps) {
   return (
@@ -116,8 +112,6 @@ function CookiesField({ draft, saving, setDraft, setLocalError }: FieldProps) {
     </div>
   )
 }
-
-/* ── Proxy Fields ── */
 
 function ProxyFields({
   draft,
@@ -178,11 +172,6 @@ function ProxyFields({
   )
 }
 
-/* ── Saved Proxy Picker ── */
-
-// Pick from proxies managed on the Proxies page. Fills the manual
-// fields below so the stored profile keeps a plain proxy string.
-// Options at their profile limit are disabled unless already selected.
 function SavedProxyPicker({
   saving,
   setDraft,
@@ -269,8 +258,6 @@ function SavedProxyPicker({
   )
 }
 
-/* ── Proxy Input Row ── */
-
 function ProxyInputRow({
   draft,
   saving,
@@ -333,9 +320,7 @@ function ProxyInputRow({
                   proxy: formatProxyForInput(normalized.proxy, normalized.proxyType),
                   proxyType: normalized.proxyType || prev.proxyType,
                 }))
-              } catch {
-                /* Keep invalid input for submit validation. */
-              }
+              } catch {}
             }}
             className="h-9 rounded-l-none brand-focus border-line bg-field font-mono text-sm text-ink focus-visible:ring-1 focus-visible:ring-offset-0"
           />
@@ -348,10 +333,6 @@ function ProxyInputRow({
     </div>
   )
 }
-
-/* ── Fingerprint Fields ── */
-
-/* ── OS Selector ── */
 
 function OsSelector({
   value,
@@ -388,8 +369,6 @@ function OsSelector({
   )
 }
 
-/* ── Fingerprint Fields ── */
-
 function FingerprintFields({
   draft,
   saving,
@@ -416,8 +395,6 @@ function FingerprintFields({
     </div>
   )
 }
-
-/* ── Form Actions ── */
 
 function FormActions({
   localError,
@@ -449,8 +426,6 @@ function FormActions({
     </div>
   )
 }
-
-/* ── Main ProfileForm ── */
 
 export function ProfileForm({
   initialData,

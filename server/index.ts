@@ -1,6 +1,4 @@
-/** Private Bun worker for browser control; the public API runs in Rust/Axum. */
 import './env.js'
-// SDK/browser exceptions still reach Sentry from the worker.
 import './shared/sentry.js'
 
 import { captureConsole } from './logs/console.js'
@@ -76,7 +74,6 @@ const STARTUP_RETRY_DELAY_MS = 3000
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-/** Retry a startup step while Convex dev is still deploying. Throws on final failure. */
 async function retryStartup<T>(step: () => Promise<T>, label: string): Promise<T> {
   let lastError: unknown
   for (let attempt = 1; attempt <= STARTUP_RETRY_ATTEMPTS; attempt++) {
@@ -98,7 +95,6 @@ async function startServer(): Promise<void> {
       await listen()
       return
     }
-    // Register graceful shutdown handlers (SIGTERM/SIGINT)
     registerShutdownHandlers({ httpServer: server })
 
     await startRuntime()
@@ -116,11 +112,8 @@ async function startServer(): Promise<void> {
       'profile maintenance',
     )
 
-    // Convex dev deploys alongside the server, so the reconcile endpoint
-    // may 404 until the new functions are live. Retry instead of crashing.
     await retryStartup(() => automationsReconcileInterrupted(), 'automation reconcile')
 
-    // Reset stale profile runtime flags left behind by unexpected restarts.
     const reconciled = await runtimeRequest<{ cleared: number; errors: string[] }>(
       '/profiles/reconcile',
       { method: 'POST', body: '{}' },
@@ -165,7 +158,6 @@ async function listen() {
 startServer().then(() => {
   if (process.env.WORKER_ROLE === 'bootstrap') process.exit(0)
 }).catch(async () => {
-  // Startup emits its completion event before rejecting.
   await stopRuntime()
   process.exit(1)
 })

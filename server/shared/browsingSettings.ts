@@ -1,4 +1,3 @@
-/** Browsing policy shared by the editor, validation, and browser sessions. */
 export const browsingNumbers = {
   warmup_min_minutes: { default: 10, min: 1, max: 100 },
   warmup_max_minutes: { default: 20, min: 1, max: 100 },

@@ -2,7 +2,6 @@ use regex::Regex;
 use serde_json::{json, Value};
 use std::sync::LazyLock;
 
-/// Invalid control frames remain diagnostics; they must never kill the pipe reader.
 pub(super) fn control_event(text: &str) -> Option<Value> {
     let text = text.strip_prefix("__EVENT__")?.strip_suffix("__EVENT__")?;
     let value: Value = serde_json::from_str(text).ok()?;
@@ -16,7 +15,6 @@ pub(super) fn diagnostic(text: &str, stderr: bool, secrets: &[String]) -> Value 
         "level":if stderr && !benign_stderr(text) { "error" } else { "info" }})
 }
 
-/// Stderr alone cannot fail a worker; an explicit session failure can, even after a clean exit.
 pub(super) fn completion(
     status: &str,
     diagnostic_error: Option<Value>,

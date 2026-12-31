@@ -6,8 +6,6 @@ import type { BrowserContext } from 'playwright-core'
 
 export const DOM_INSPECTOR_FILE = 'dom-inspector.json'
 
-/** Read-only DOM access for a live browser. The port is reachable only inside
- * the browser's container; its number lives in the open profile directory. */
 export async function startDomInspector(context: BrowserContext, profileDir: string): Promise<{
   port: number
   close: () => Promise<void>

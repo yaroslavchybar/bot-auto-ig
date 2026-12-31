@@ -1,7 +1,6 @@
 import { currentAiStep } from '../ai-settings.js'
 import { requestOpenRouterDecision } from './openrouter-decision.js'
 
-/** Lead outreach only: determine whether the opened post's media visibly contains a person. */
 export async function decideLeadPost(screenshot: Buffer, timeout: number,
   options: { key?: string; fetcher?: typeof fetch } = {}): Promise<{ person: boolean; confidence: number }> {
   const settings = currentAiStep('leadPostPerson')

@@ -68,7 +68,6 @@ function createEntry(modelId: string) {
 
 const ContentContext = createContext<Map<string, ReturnType<typeof createEntry>> | null>(null)
 
-// Cache lives only while the models page is mounted; cards and dialogs share each entry.
 export function ModelContentProvider({ children }: { children: ReactNode }) {
   const [entries] = useState(() => new Map<string, ReturnType<typeof createEntry>>())
   return <ContentContext.Provider value={entries}>{children}</ContentContext.Provider>

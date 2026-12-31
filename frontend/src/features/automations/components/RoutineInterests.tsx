@@ -16,7 +16,6 @@ import {
   type Interest,
 } from '../../../../../server/shared/interests'
 
-/** Each tag has one AI interpretation; edits replace that interpretation before saving. */
 export function RoutineInterests({
   value,
   onChange,

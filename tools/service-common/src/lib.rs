@@ -18,7 +18,6 @@ pub fn now_ms() -> u64 {
 #[derive(Clone)]
 pub struct RequestContext(pub Arc<Mutex<Map<String, Value>>>);
 
-/// Explicit application errors passed to request logging without inspecting response bodies.
 #[derive(Clone)]
 pub struct ResponseError {
     pub code: String,
@@ -31,12 +30,10 @@ impl RequestContext {
     }
 }
 
-/// Startup failures use the same schema as request completions and reach the collector.
 pub fn service_error(event: &str, message: &str) {
     service_log(event, message, "error", "error", json!({}));
 }
 
-/// Startup metadata uses the same collector schema as request completions.
 pub fn service_event(event: &str, message: &str, context: Value) {
     service_log(event, message, "info", "success", context);
 }
@@ -51,7 +48,6 @@ fn service_log(event: &str, message: &str, level: &str, outcome: &str, context: 
     write_log_entry(entry);
 }
 
-/// Log one completion event. Payloads, headers, paths on disk and credentials stay out.
 pub async fn request_log(mut request: Request, next: Next) -> Response {
     let started = Instant::now();
     let incoming = request

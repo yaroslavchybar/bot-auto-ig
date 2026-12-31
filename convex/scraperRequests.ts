@@ -12,7 +12,6 @@ import { recordActivity } from './analyticsActivity'
 import { proxyKey } from './proxies'
 import { activeSource } from './scrapeSources'
 
-/** Lightweight projections keep cookie blobs out of request-budget reads. */
 export async function scraperRequestState(
   ctx: Pick<QueryCtx, 'db'>,
   profileId: Id<'profiles'>,
@@ -70,7 +69,6 @@ export async function scraperRequestState(
   }
 }
 
-/** Publish a sleep boundary once so cached work subscriptions wake at the local morning. */
 export async function publishSleep(
   ctx: MutationCtx,
   profileId: Id<'profiles'>,
@@ -91,7 +89,6 @@ export async function publishSleep(
     })
 }
 
-/** Each browser-cookie HTTP attempt consumes one slot; Apify and browser login do not. */
 export const reserve = internalMutation({
   args: {
     profileId: v.id('profiles'),
@@ -102,7 +99,6 @@ export const reserve = internalMutation({
   handler: (ctx, args) => reserveRequest(ctx, args),
 })
 
-/** Source scrapers require an idle profile. */
 async function reserveRequest(
   ctx: MutationCtx,
   {
