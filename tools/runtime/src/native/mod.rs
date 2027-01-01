@@ -34,9 +34,8 @@ pub struct Native {
 }
 impl Native {
     pub async fn shutdown(&self) -> Result<()> {
-        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
         let (_, _, result) = tokio::join!(
-            self.accounts.shutdown(deadline),
+            self.accounts.shutdown(),
             self.coordination.shutdown(),
             self.processes.shutdown(),
         );

@@ -34,8 +34,6 @@ afterEach(async () => {
 })
 
 test.each([
-  ['username', 'Username change'],
-  ['fullName', 'Full name'],
   ['avatar', 'Avatar (day 4+)'],
   ['post', 'Feed posts'],
 ])('pending %s highlights its own stage', async (kind, label) => {
@@ -63,6 +61,6 @@ test('without a pending action the first incomplete stage remains current', asyn
       onClose={() => {}}
     />,
   )
-  expect(document.body.textContent).toContain('now: username change')
+  expect(document.body.textContent).toContain('now: avatar')
   expect(document.querySelector('li svg.text-status-warning')).toBeNull()
 })

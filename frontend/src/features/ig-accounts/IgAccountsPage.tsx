@@ -1,3 +1,4 @@
+import { ConfirmDeleteDialog } from '@/components/shared/ConfirmDeleteDialog'
 import { createPortal } from 'react-dom'
 import { TablePagination, TableCard } from '@/components/shared/TablePagination'
 import { useHeaderToolbarSlot } from '@/components/layout/useHeaderSlot'
@@ -41,6 +42,9 @@ export function IgAccountsPage() {
   const options = useAccountsPage(credentialSearch, profileId ?? undefined, Boolean(profileId))
   const connectable = options.accounts.filter((account) => account.status === 'available')
   const [isImportOpen, setIsImportOpen] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<Account | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const [detailsAccount, setDetailsAccount] = useState<Account | null>(null)
 
   const [text, setText] = useState('')
@@ -52,6 +56,29 @@ export function IgAccountsPage() {
   const headerSlot = useHeaderToolbarSlot('ig-accounts-header-slot', 300)
 
   const isConnectOpen = Boolean(profileId)
+
+  async function deleteAccount() {
+    if (!deleteTarget || deleting) return
+    setDeleting(true)
+    setDeleteError('')
+    setNotice('')
+    setError('')
+    try {
+      const { id, profileId } = deleteTarget
+      const query = profileId ? '?profileId=' + encodeURIComponent(profileId) : ''
+      await apiFetch('/api/ig-accounts/credentials/' + encodeURIComponent(id) + query, {
+        method: 'DELETE',
+      })
+      setDeleteTarget(null)
+      if (filteredAccounts.length === 1 && pagination.hasPrevious && !pagination.hasNext)
+        pagination.previous()
+      await refresh()
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   function openImport() {
     setError('')
@@ -151,6 +178,10 @@ export function IgAccountsPage() {
             accounts={filteredAccounts}
             loading={loading}
             onSelect={setDetailsAccount}
+            onDelete={(account) => {
+              setDeleteError('')
+              setDeleteTarget(account)
+            }}
             emptyTitle={search.trim() ? 'No matching accounts' : 'No accounts'}
             emptyDescription={
               search.trim()
@@ -323,6 +354,26 @@ export function IgAccountsPage() {
         </DialogContent>
       </Dialog>
 
+      {deleteTarget && (
+        <ConfirmDeleteDialog
+          open
+          title="Delete saved account?"
+          itemName={
+            deleteTarget.username ? '@' + deleteTarget.username : 'this unreadable credential'
+          }
+          entityLabel="from this app"
+          extraDescription={
+            deleteTarget.profileId
+              ? 'The linked profile will be paused and unlinked. Its browser session and the Instagram account will stay intact.'
+              : 'Your Instagram account will stay intact.'
+          }
+          confirmLabel="Delete account"
+          saving={deleting}
+          error={deleteError}
+          onConfirm={() => void deleteAccount()}
+          onCancel={() => setDeleteTarget(null)}
+        />
+      )}
       <AccountDetailsDialog account={detailsAccount} onClose={() => setDetailsAccount(null)} />
     </div>
   )

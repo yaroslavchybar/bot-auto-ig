@@ -36,7 +36,6 @@ import type * as profiles_helpers from "../profiles/helpers.js";
 import type * as profiles_mutations from "../profiles/mutations.js";
 import type * as profiles_queries from "../profiles/queries.js";
 import type * as proxies from "../proxies.js";
-import type * as proxyCountryZones from "../proxyCountryZones.js";
 import type * as proxyUsage from "../proxyUsage.js";
 import type * as retiredFields from "../retiredFields.js";
 import type * as routineErrors from "../routineErrors.js";
@@ -82,7 +81,6 @@ declare const fullApi: ApiFromModules<{
   "profiles/mutations": typeof profiles_mutations;
   "profiles/queries": typeof profiles_queries;
   proxies: typeof proxies;
-  proxyCountryZones: typeof proxyCountryZones;
   proxyUsage: typeof proxyUsage;
   retiredFields: typeof retiredFields;
   routineErrors: typeof routineErrors;

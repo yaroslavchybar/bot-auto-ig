@@ -14,7 +14,6 @@ import type { ProxyFormValues, ProxyItem } from '../types'
 import { normalizeProxy } from '../../../../../server/shared/proxy'
 import { stripScheme } from '../utils/maskProxy'
 import { formatProxyForInput } from '../utils/formatProxyForInput'
-import { CountrySelect } from './CountrySelect'
 
 interface ProxiesFormProps {
   mode: 'create' | 'edit'
@@ -35,7 +34,6 @@ export function ProxiesForm({
 }: ProxiesFormProps) {
   const [name, setName] = useState(initialData?.name ?? '')
   const [proxyType, setProxyType] = useState(initialData?.proxyType ?? 'http')
-  const [country, setCountry] = useState(initialData?.country ?? '')
   const [proxy, setProxy] = useState(() =>
     formatProxyForInput(initialData?.proxy, initialData?.proxyType),
   )
@@ -67,7 +65,7 @@ export function ProxiesForm({
         return
       }
       setLocalError(null)
-      onSave({ name: trimmedName, ...normalized, country, maxProfiles: limit })
+      onSave({ name: trimmedName, ...normalized, maxProfiles: limit })
     } catch {
       setLocalError('Invalid proxy URL or protocol')
     }
@@ -91,13 +89,12 @@ export function ProxiesForm({
               setLocalError(null)
             }}
             disabled={saving}
-            placeholder="e.g. US residential 1"
+            placeholder="e.g. Residential 1"
             autoFocus
             className="h-10 brand-focus border-line bg-field font-medium text-ink"
           />
         </div>
 
-        <CountrySelect value={country} onChange={setCountry} disabled={saving} />
 
         <div className="grid gap-1.5">
           <Label

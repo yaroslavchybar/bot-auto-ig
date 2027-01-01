@@ -62,7 +62,6 @@ export function useProxiesPage(visible = true) {
             name,
             proxy,
             proxyType,
-            country: values.country,
             maxProfiles,
           })
           setIsCreateOpen(false)
@@ -72,7 +71,6 @@ export function useProxiesPage(visible = true) {
             name,
             proxy,
             proxyType,
-            country: values.country,
             maxProfiles,
           })
           setEditProxy(null)

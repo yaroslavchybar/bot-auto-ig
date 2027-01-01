@@ -31,7 +31,7 @@ export function resolveMaxProfiles(row: { maxProfiles?: unknown }): number {
 
 type ProxyListRow = Pick<
   Doc<'proxies'>,
-  '_id' | 'name' | 'proxy' | 'proxyType' | 'country'
+  '_id' | 'name' | 'proxy' | 'proxyType'
 > & { maxProfiles: number }
 type ProxyPageRow = ProxyListRow & { usage: { count: number; profileNames: string[] } }
 
@@ -55,7 +55,6 @@ export const listBatchInternal = internalQuery({
         name: row.name,
         proxy: row.proxy,
         proxyType: row.proxyType,
-        country: row.country,
         maxProfiles: resolveMaxProfiles(row),
       })),
     }
@@ -77,7 +76,7 @@ export const listPage = query({
     const result = await scanPage<ProxyListRow>(
       (next, count) =>
         ctx.runQuery(internal.proxies.listBatchInternal, { cursor: next, count }),
-      (row) => matchesSearch(term, [row.name, row.proxy, row.proxyType, row.country]),
+      (row) => matchesSearch(term, [row.name, row.proxy, row.proxyType]),
       cursor,
       pageSize,
     )
@@ -121,23 +120,12 @@ function cleanMaxProfiles(maxProfiles: unknown): number {
   return n
 }
 
-function cleanCountry(country: unknown): string | undefined {
-  const value = typeof country === 'string' ? country.trim().toLowerCase() : ''
-  if (!value) return undefined
-  if (!/^[a-z]{2}$/.test(value))
-    throw new DomainError('VALIDATION', 'Choose a two-letter proxy country')
-  return value
-}
-
 export const importMany = mutation({
   args: {
     text: v.string(),
     proxyType: v.union(v.literal('http'), v.literal('socks5')),
-    country: v.string(),
   },
-  handler: async (ctx, { text, proxyType, country }) => {
-    const normalizedCountry = cleanCountry(country)
-    if (!normalizedCountry) throw new DomainError('VALIDATION', 'Choose an import country')
+  handler: async (ctx, { text, proxyType }) => {
     const lines = text
       .split(/\r?\n/)
       .map((line) => line.trim())
@@ -171,7 +159,6 @@ export const importMany = mutation({
       await ctx.db.insert('proxies', {
         name,
         ...fields,
-        country: normalizedCountry,
         maxProfiles: DEFAULT_MAX_PROFILES,
         createdAt: Date.now(),
       })
@@ -188,7 +175,6 @@ export const create = mutation({
     name: v.string(),
     proxy: v.string(),
     proxyType: v.string(),
-    country: v.optional(v.string()),
     maxProfiles: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
@@ -196,7 +182,6 @@ export const create = mutation({
     const { proxy, proxyType } = cleanProxyFields(args.proxy, args.proxyType)
     if (!proxy) throw new DomainError('VALIDATION', 'proxy is required')
     const maxProfiles = cleanMaxProfiles(args.maxProfiles)
-    const country = cleanCountry(args.country)
     const existing = await ctx.db
       .query('proxies')
       .withIndex('by_name', (q) => q.eq('name', name))
@@ -209,7 +194,6 @@ export const create = mutation({
       name,
       proxy,
       proxyType,
-      country,
       maxProfiles,
       createdAt: Date.now(),
     })
@@ -223,7 +207,6 @@ export const update = mutation({
     name: v.string(),
     proxy: v.string(),
     proxyType: v.string(),
-    country: v.optional(v.string()),
     maxProfiles: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
@@ -248,7 +231,6 @@ export const update = mutation({
     const assigned = oldKey
       ? profiles.filter((profile) => proxyKey(profile.proxy, profile.proxyType) === oldKey)
       : []
-    const country = cleanCountry(args.country ?? existing.country)
     if (oldKey === proxy && assigned.length > maxProfiles)
       throw new DomainError('VALIDATION', 'Profile limit is too small for the assigned profiles')
     if (oldKey && oldKey !== proxy) {
@@ -276,7 +258,7 @@ export const update = mutation({
         await syncProxyUsage(ctx, { ...profile, proxy, proxyType })
       }
     }
-    await ctx.db.patch(args.id, { name, proxy, proxyType, country, maxProfiles })
+    await ctx.db.patch(args.id, { name, proxy, proxyType, maxProfiles })
     return await ctx.db.get(args.id)
   },
 })

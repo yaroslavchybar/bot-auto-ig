@@ -23,10 +23,6 @@ type WarmupProgress = {
   profileId: string
   modelId: string
   startedAt: number
-  targetUsername?: string
-  fullName?: string
-  usernameDone?: boolean
-  fullNameDone?: boolean
   avatarDone?: boolean
   postSourceIds: string[]
   postTarget?: number
@@ -167,7 +163,6 @@ function WarmupStages({
   const day = dayNumber(progress.startedAt, now)
   const posts = progress.postSourceIds.length
   const postTarget = progress.postTarget ?? 9
-  const fullNameSkipped = !progress.fullNameDone && (progress.avatarDone || posts > 0)
 
   const stages: Array<{
     id: string
@@ -189,18 +184,6 @@ function WarmupStages({
       id: 'feed',
       label: 'Feed warmup (days 1–2)',
       state: day >= 3 ? 'done' : loggedIn ? 'current' : 'waiting',
-    },
-    {
-      id: 'username',
-      label: 'Username change',
-      detail: progress.targetUsername ? `@${progress.targetUsername}` : undefined,
-      state: progress.usernameDone ? 'done' : day >= 3 && !progress.pending ? 'current' : 'waiting',
-    },
-    {
-      id: 'fullName',
-      label: 'Full name',
-      detail: fullNameSkipped ? 'Skipped (no names for this model)' : progress.fullName,
-      state: progress.fullNameDone || fullNameSkipped ? 'done' : 'waiting',
     },
     {
       id: 'avatar',

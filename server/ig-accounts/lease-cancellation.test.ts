@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import { execFileSync } from 'node:child_process'
 
-for (const kind of ['setup', 'post']) for (const stage of ['before connect', 'waiting', 'during action', 'awaiting acknowledgement', 'ack timeout', 'already stopped', ...(kind === 'setup' ? ['next candidate action'] : [])])
-  for (const outcome of ['during action', 'awaiting acknowledgement'].includes(stage) ? ['failed', 'confirmed', 'uncertain', ...(kind === 'setup' ? ['unavailable'] : [])] : ['failed']) {
+for (const kind of ['setup', 'post']) for (const stage of ['before connect', 'waiting', 'during action', 'awaiting acknowledgement', 'ack timeout', 'already stopped'])
+  for (const outcome of ['during action', 'awaiting acknowledgement'].includes(stage) ? ['failed', 'confirmed', 'uncertain'] : ['failed']) {
   test(`${kind} lease cancellation: ${stage} (${outcome})`, () => {
     execFileSync('bun', ['--eval', `
       import {mock} from 'bun:test'
@@ -13,7 +13,7 @@ for (const kind of ['setup', 'post']) for (const stage of ['before connect', 'wa
       import path from 'node:path'
       import assert from 'node:assert/strict'
       const kind=${JSON.stringify(kind)},stage=${JSON.stringify(stage)},outcome=${JSON.stringify(outcome)}
-      const actionStages=['during action','awaiting acknowledgement','ack timeout','next candidate action']
+      const actionStages=['during action','awaiting acknowledgement','ack timeout']
       const controller=new AbortController()
       const root=mkdtempSync(path.join(tmpdir(),'ig-lease-cancel-'))
       const image=path.join(root,'fixture.jpg');writeFileSync(image,'fixture')
@@ -39,21 +39,17 @@ for (const kind of ['setup', 'post']) for (const stage of ['before connect', 'wa
             void saving.then(()=>{
               if(client.readyState!==1)return
               if(stage==='waiting')client.send(JSON.stringify(kind==='setup'
-                ? {ready:true,task:{kind:'username',value:'late'}}
+                ? {ready:true,task:{kind:'avatar',path:image}}
                 : {ready:true,content:{sourceId:'source',path:image}}))
               client.send(JSON.stringify({saved:true}))
             })
           }else if(value.result){
             results.push(value)
-            if(stage==='next candidate action'&&value.result==='unavailable'){
-              client.send(JSON.stringify({ready:true,task:{kind:'username',value:'next-candidate'}}));return
-            }
             received()
-            void saving.then(()=>{if(client.readyState===1)client.send(JSON.stringify(kind==='setup'&&stage==='awaiting acknowledgement'&&value.result==='unavailable'
-              ? {ready:true,task:{kind:'username',value:'next-candidate'}} : {saved:true}))})
+            void saving.then(()=>{if(client.readyState===1)client.send(JSON.stringify({saved:true}))})
           }
           else if(actionStages.includes(stage))client.send(JSON.stringify(kind==='setup'
-            ? {ready:true,task:{kind:'username',value:'new'}}
+            ? {ready:true,task:{kind:'avatar',path:image}}
             : {ready:true,content:{sourceId:'source',path:image}}))
           else connected()
         })
@@ -62,7 +58,6 @@ for (const kind of ['setup', 'post']) for (const stage of ['before connect', 'wa
       mock.module('./server/shared/logger.ts',()=>({default:{error(){}}}))
       mock.module('./server/automation/actions/profile-edit.ts',()=>({editProfileInBrowser:async()=>{
         calls++
-        if(stage==='next candidate action'&&calls===1)return 'unavailable'
         entered();await action;return outcome==='confirmed'?'applied':outcome
       }}))
       mock.module('./server/automation/actions/publish.ts',()=>({publishFeedPost:async(_p,_image,log)=>{
@@ -92,7 +87,7 @@ for (const kind of ['setup', 'post']) for (const stage of ['before connect', 'wa
           assert.equal(resolved,false,'Cancellation during preparation must await durable cleanup')
           if(stage==='waiting')save()
         }
-        if(stage==='during action'||stage==='ack timeout'||stage==='next candidate action'){
+        if(stage==='during action'||stage==='ack timeout'){
           await Bun.sleep(0)
           assert.equal(resolved,false,'Retain page ownership until input stops')
           assert.equal(socket.readyState,1)
@@ -101,7 +96,7 @@ for (const kind of ['setup', 'post']) for (const stage of ['before connect', 'wa
         }
         if(actionStages.includes(stage)){
           await receivedResult
-          assert.equal(results.length,stage==='next candidate action'?2:1)
+          assert.equal(results.length,1)
           assert.equal(results.at(-1).result,outcome==='confirmed'?(kind==='setup'?'applied':'shared'):outcome)
           await Bun.sleep(10)
           assert.equal(resolved,false,'Durable acknowledgement must arrive before release')
@@ -109,9 +104,7 @@ for (const kind of ['setup', 'post']) for (const stage of ['before connect', 'wa
           else save()
         }
         assert.equal(await result,false)
-        assert.equal(calls,stage==='next candidate action'?2:actionStages.includes(stage)?1:0)
-        if(kind==='setup'&&stage==='awaiting acknowledgement'&&outcome==='unavailable')
-          assert.deepEqual(results.map(value=>value.result),['unavailable'])
+        assert.equal(calls,actionStages.includes(stage)?1:0)
       }}finally{
         globalThis.setTimeout=originalTimer
         for(const client of server?.clients??[])client.terminate()

@@ -60,6 +60,7 @@ async fn public_routes_keep_methods_and_static_aliases_without_a_native_fallback
         (Method::GET, "/api/ig-accounts/warmup"),
         (Method::POST, "/api/ig-accounts/warmup/profile/reconcile"),
         (Method::GET, "/api/ig-accounts/credentials/id"),
+        (Method::DELETE, "/api/ig-accounts/credentials/id"),
         (Method::GET, "/api/ig-accounts/models/model/content"),
         (
             Method::GET,

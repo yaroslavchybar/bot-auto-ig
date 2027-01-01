@@ -22,7 +22,7 @@ export function describe(row: Row, automation: Automation | undefined, now: numb
   const browsing = activity.warmup_enabled !== false
   const action = modelAction(row, activity)
   const today = modelDay(now)
-  const setup = action?.name === 'Profile setup' && action.date <= today
+  const setup = action?.name === 'Avatar setup' && action.date <= today
   const stage = !row.modelId
     ? 'Unassigned'
     : row.issue
@@ -32,7 +32,7 @@ export function describe(row: Row, automation: Automation | undefined, now: numb
         : !row.loggedIn
           ? 'Needs login'
           : setup
-            ? 'Profile setup'
+            ? 'Avatar setup'
             : browsing && row.day < 8
               ? 'Warming up'
               : 'Active'
@@ -102,6 +102,11 @@ export function useFleet(modelId?: string | null, includeMembers = true) {
       group: (id: string) => summarize(rows.get(id) ?? [], owners.get(id), today),
     }
   }, [now, results, status, automations, includeMembers])
+}
+
+export function nextActionLabel(p: Member) {
+  if (!p.ready) return '—'
+  return p.action ? p.action.name + ' · ' + p.action.date.slice(5) : 'Browsing'
 }
 
 export function nextLabel(p: Member, now: number) {

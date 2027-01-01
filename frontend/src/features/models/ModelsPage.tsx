@@ -3,7 +3,6 @@ import { ConfirmDeleteDialog } from '@/components/shared/ConfirmDeleteDialog'
 import { ModelCreateForm } from './components/ModelCreateForm'
 import { ModelsList } from './components/ModelsList'
 import { ModelContentPanel } from './components/ModelContentPanel'
-import { ModelIdentityPanel } from './components/ModelIdentityPanel'
 import { ModelProfilesPanel } from './components/ModelProfilesPanel'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ChevronRight, Plus } from 'lucide-react'
@@ -45,7 +44,7 @@ function ModelsPageContent() {
             models={state.models}
             loading={state.loading}
             onOpenContent={(model) => navigate('/models/' + model.id)}
-            onEdit={(model) => navigate('/models/' + model.id + '/settings')}
+            onEdit={state.handleRename}
             onDelete={state.handleDeleteClick}
           />
         </div>
@@ -60,7 +59,6 @@ const tabs = [
   ['profiles', 'Profiles'],
   ['content', 'Content bank'],
   ['automation', 'Automation'],
-  ['settings', 'Settings'],
 ] as const
 
 function Workspace({ model, models, tab }: { model: Model; models: Model[]; tab: string }) {
@@ -115,13 +113,7 @@ function Workspace({ model, models, tab }: { model: Model; models: Model[]; tab:
       <div className="shrink-0 border-b border-line-soft px-2 py-1 lg:hidden">{navigation}</div>
       <div className="min-h-0 flex-1">
         {tab === 'overview' && (
-          <ModelOverview
-            model={model}
-            models={models}
-            group={group}
-            loading={fleet.loading}
-            now={fleet.now}
-          />
+          <ModelOverview model={model} group={group} loading={fleet.loading} now={fleet.now} />
         )}
         {tab === 'profiles' && (
           <ModelProfilesPanel
@@ -133,7 +125,6 @@ function Workspace({ model, models, tab }: { model: Model; models: Model[]; tab:
           />
         )}
         {tab === 'content' && <ModelContentPanel model={model} />}
-        {tab === 'settings' && <ModelIdentityPanel model={model} />}
         {tab === 'automation' &&
           (fleet.loading && !group.automation ? (
             <p className="p-6">Loading…</p>
@@ -180,17 +171,30 @@ function ListsHeader({
 function ModelsDialogs({ state }: { state: ReturnType<typeof useModelsPage> }) {
   return (
     <>
-      <Dialog open={state.isCreateOpen} onOpenChange={state.setIsCreateOpen}>
-        <DialogContent className="flex max-h-[90vh] flex-col border-line bg-panel text-ink sm:max-w-[800px]">
+      <Dialog
+        open={state.editor !== null}
+        onOpenChange={(open) => {
+          if (!open) state.closeEditor()
+        }}
+      >
+        <DialogContent
+          aria-describedby={undefined}
+          hideClose={state.saving}
+          className="sm:max-w-sm"
+        >
           <DialogHeader className="shrink-0">
-            <DialogTitle className="page-title-gradient">Create Model</DialogTitle>
+            <DialogTitle>
+              {state.editor && state.editor !== 'new' ? 'Rename model' : 'Create model'}
+            </DialogTitle>
           </DialogHeader>
-          <ModelCreateForm
-            key={state.isCreateOpen ? 'create-open' : 'create-closed'}
-            saving={state.saving}
-            onSave={state.handleSave}
-            onCancel={state.handleCloseCreate}
-          />
+          {state.editor && (
+            <ModelCreateForm
+              initialName={state.editor === 'new' ? '' : state.editor.name}
+              saving={state.saving}
+              onSave={state.handleSave}
+              onCancel={state.closeEditor}
+            />
+          )}
         </DialogContent>
       </Dialog>
 

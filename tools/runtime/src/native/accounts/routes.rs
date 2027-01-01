@@ -29,7 +29,10 @@ pub fn router() -> Router<Arc<Api>> {
             "/api/ig-accounts/warmup/{profileId}/reconcile",
             post(reconcile),
         )
-        .route("/api/ig-accounts/credentials/{id}", get(credentials))
+        .route(
+            "/api/ig-accounts/credentials/{id}",
+            get(credentials).delete(remove),
+        )
         .route("/api/ig-accounts/import", post(import))
         .route("/api/ig-accounts/import/", post(import))
         .route("/api/ig-accounts/create-batch", post(create_batch))
@@ -53,6 +56,27 @@ async fn credentials(Services(native): Services, Path(id): Path<String>) -> Resu
         return Err(Failure::missing("Credential not found"));
     }
     Ok(Json(account))
+}
+#[derive(Deserialize)]
+struct RemoveQuery {
+    #[serde(rename = "profileId")]
+    profile_id: Option<String>,
+}
+async fn remove(
+    Services(native): Services,
+    Path(id): Path<String>,
+    Query(query): Query<RemoveQuery>,
+) -> Result<Json<Value>> {
+    let _guard = match &query.profile_id {
+        Some(profile) => Some(native.accounts.action_lock(profile).await?),
+        None => None,
+    };
+    Ok(Json(
+        native
+            .accounts
+            .store("remove", json!({"id":id,"profileId":query.profile_id}))
+            .await?,
+    ))
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -12,53 +12,43 @@ import type { Page } from 'playwright-core'
 
 const credentialKey = 'aa'.repeat(32)
 
-for (const kind of ['setup', 'post', 'setup retry'] as const) {
+async function seedPhoto(root: string, kind: 'posts' | 'avatars') {
+  const folder = path.join(root, 'data/model-content/model')
+  const variants = path.join(folder, kind, 'photo/variants')
+  await fs.mkdir(variants, { recursive: true })
+  await fs.writeFile(path.join(variants, 'one.jpg'), 'fixture')
+  await fs.writeFile(path.join(folder, 'manifest.json'), JSON.stringify([{ id: 'photo', name: 'source.jpg',
+    kind, variants: ['one.jpg'], assigned: {}, createdAt: 1 }]))
+}
+
+for (const kind of ['setup', 'post'] as const) {
   test(`cancellation during ${kind} preparation clears unused pending work before acknowledgement`, async () => {
-    const usernames = ['new', 'other']
-    const native = await fixture(usernames)
+    const native = await fixture()
     const previousUrl = process.env.RUNTIME_URL, previousKey = process.env.INTERNAL_API_KEY
     process.env.RUNTIME_URL = native.url
     process.env.INTERNAL_API_KEY = 'fixture-key'
     let release = () => {}
-    let owner: Awaited<ReturnType<typeof lease>> | undefined
     try {
       await native.post('/api/ig-accounts/import', { text: 'old:password:JBSWY3DPEHPK3PXP' })
       Object.assign(native.accounts[0], { profileId: 'p', status: 'assigned', browserLoggedInAt: Date.now() - 5 * 86_400_000 })
       native.states = [{ profileId: 'p', modelId: 'model', startedAt: Date.now() - 5 * 86_400_000,
-        avatarDone: true, postSourceIds: [], postDates: [], postTarget: 9 }]
-      if (kind === 'post') {
-        const root = path.join(native.root, 'data/model-content/model')
-        await fs.mkdir(path.join(root, 'posts/photo/variants'), { recursive: true })
-        await fs.writeFile(path.join(root, 'posts/photo/variants/one.jpg'), 'fixture')
-        await fs.writeFile(path.join(root, 'manifest.json'), JSON.stringify([{ id: 'photo', name: 'source.jpg',
-          kind: 'posts', variants: ['one.jpg'], assigned: {}, createdAt: 1 }]))
-      }
-      if (kind === 'setup retry') owner = await lease(native, '/accounts/setup-lease', { profileId: 'p', automationId: 'automation' })
+        avatarDone: kind === 'post', postSourceIds: [], postDates: [], postTarget: 9 }]
+      await seedPhoto(native.root, kind === 'post' ? 'posts' : 'avatars')
       const blocked = native.blockPendingSave()
       release = blocked.release
       const controller = new AbortController()
       let pageReads = 0, resolved = false
       const page = new Proxy({}, { get() { pageReads++; throw new Error('No browser action may start') } }) as Page
-      let result: Promise<unknown>
-      if (owner) {
-        usernames.shift()
-        result = owner.next().then(value => { resolved = true; return value })
-        owner.socket.send(JSON.stringify({ result: 'unavailable' }))
-      } else {
-        const run = kind === 'post' ? postModelUpdateInSession : setupModelInSession
-        result = run('p', kind === 'post' ? 'model' : 'automation', page, () => {}, () => false, controller.signal)
-          .then(value => { resolved = true; return value })
-      }
+      const run = kind === 'post' ? postModelUpdateInSession : setupModelInSession
+      const result = run('p', kind === 'post' ? 'model' : 'automation', page, () => {}, () => false, controller.signal)
+        .then(value => { resolved = true; return value })
       await blocked.started
       expect(native.states[0].pending).toBeDefined()
-      if (owner) expect(native.states[0].targetUsername).toBe('other')
-      if (owner) owner.socket.send(JSON.stringify({ cancel: true }))
-      else controller.abort(new Error('Stopped before ready'))
+      controller.abort(new Error('Stopped before ready'))
       await new Promise(resolve => setTimeout(resolve, 20))
       expect(resolved).toBe(false)
       release()
-      if (owner) expect(await result).toMatchObject({ saved: true })
-      else expect(await result).toBe(false)
+      expect(await result).toBe(false)
       expect(pageReads).toBe(0)
       expect(native.states[0].pending).toBeUndefined()
       expect(native.states[0].error).not.toContain('needs review')
@@ -73,7 +63,6 @@ for (const kind of ['setup', 'post', 'setup retry'] as const) {
       } finally { retry.socket.terminate() }
     } finally {
       release()
-      owner?.socket.terminate()
       if (previousUrl === undefined) delete process.env.RUNTIME_URL
       else process.env.RUNTIME_URL = previousUrl
       if (previousKey === undefined) delete process.env.INTERNAL_API_KEY
@@ -83,7 +72,7 @@ for (const kind of ['setup', 'post', 'setup retry'] as const) {
   }, 15_000)
 }
 
-for (const outcome of ['applied', 'uncertain', 'disconnect', 'cancelled failed', 'cancelled unavailable', 'cancelled applied']) {
+for (const outcome of ['applied', 'uncertain', 'disconnect', 'cancelled failed', 'cancelled applied']) {
   test(`Rust browser setup lease preserves account ownership and pending state: ${outcome}`, async () => {
     const cancelled = outcome.startsWith('cancelled ')
     const terminal = cancelled ? outcome.slice('cancelled '.length) : outcome
@@ -104,16 +93,17 @@ for (const outcome of ['applied', 'uncertain', 'disconnect', 'cancelled failed',
           postDates: [],
         },
       ]
+      await seedPhoto(native.root, 'avatars')
       const owner = await lease(native, '/accounts/setup-lease', {
         profileId: 'p',
         automationId: 'automation',
       })
       expect(owner.ready.task).toMatchObject({
-        kind: 'username',
-        value: 'new',
+        kind: 'avatar',
+        sourceId: 'photo',
         currentUsername: 'old',
       })
-      expect(native.states[0].pending.kind).toBe('username')
+      expect(native.states[0].pending.kind).toBe('avatar')
       const busy = await lease(native, '/accounts/setup-lease', {
         profileId: 'p',
         automationId: 'automation',
@@ -129,20 +119,20 @@ for (const outcome of ['applied', 'uncertain', 'disconnect', 'cancelled failed',
       }
       await new Promise((resolve) => setTimeout(resolve, 30))
       if (terminal === 'applied') {
-        expect(native.states[0].usernameDone).toBe(true)
+        expect(native.states[0].avatarDone).toBe(true)
         expect(native.states[0].pending).toBeUndefined()
         const credentials = await (
           await fetch(native.publicUrl + '/api/ig-accounts/credentials/a0')
         ).json()
-        expect(credentials.username).toBe('new')
+        expect(credentials.username).toBe('old')
         expect(native.profile!.name).toBe('Old')
         expect(native.profile!.inUse).toBe(true)
-      } else if (terminal === 'failed' || terminal === 'unavailable') {
+      } else if (terminal === 'failed') {
         expect(native.states[0].pending).toBeUndefined()
-        expect(native.states[0].usernameDone).not.toBe(true)
+        expect(native.states[0].avatarDone).not.toBe(true)
         expect(native.states[0].error).not.toContain('needs review')
       } else {
-        expect(native.states[0].pending.kind).toBe('username')
+        expect(native.states[0].pending.kind).toBe('avatar')
         const retry = await lease(native, '/accounts/setup-lease', {
           profileId: 'p',
           automationId: 'automation',
@@ -158,7 +148,7 @@ for (const outcome of ['applied', 'uncertain', 'disconnect', 'cancelled failed',
   }, 15_000)
 }
 
-async function fixture(usernames = ['new', 'other']) {
+async function fixture() {
   let profile: Record<string, unknown> | null = {
     id: 'p',
     name: 'Old',
@@ -184,7 +174,7 @@ async function fixture(usernames = ['new', 'other']) {
     res.setHeader('Content-Type', 'application/json')
     const reply = (value: unknown) => res.end(JSON.stringify(value))
     calls.push(route + ':' + (body.operation || req.method))
-    if (route === '/api/models') return reply([{ id: 'model', usernames }])
+    if (route === '/api/models') return reply([{ id: 'model' }])
     if (route === '/api/automations/by-id')
       return reply({ isActive: true, routine: {}, modelIds: ['model'] })
     if (route === '/api/routines/ready') return reply(true)
@@ -234,16 +224,15 @@ async function fixture(usernames = ['new', 'other']) {
         case 'page':
         case 'available':
           return reply({ page: accounts.slice(0, body.count), continueCursor: '', isDone: true })
+        case 'remove': {
+          const index = accounts.findIndex(a => a._id === body.id && a.profileId === body.profileId)
+          if (index !== -1) accounts.splice(index, 1)
+          return reply({ ok: true })
+        }
         case 'byId':
           return reply(accounts.find((a) => a._id === body.id) || null)
         case 'byProfile':
           return reply(accounts.find((a) => a.profileId === body.profileId) || null)
-        case 'setUsername':
-          Object.assign(
-            accounts.find((a) => a._id === body.id)!,
-            { ciphertext: body.ciphertext, usernameHash: body.usernameHash },
-          )
-          return reply({ ok: true })
         case 'availableCount':
           return reply({ available: accounts.length })
         case 'modelSetupByProfile':
@@ -493,6 +482,12 @@ test('Rust imports existing credential format, hides secrets, and isolates unrea
       await fetch(native.publicUrl + '/api/ig-accounts/page?search=example')
     ).json()) as { page: Array<Record<string, unknown>> }
     expect(page.page.map((a) => a.username)).toEqual(['Example.User'])
+    const credentialsUrl = native.publicUrl + '/api/ig-accounts/credentials/'
+    expect((await fetch(credentialsUrl + 'broken', { method: 'DELETE' })).status).toBe(200)
+    expect(native.accounts.map(a => a._id)).toEqual(['a0'])
+    native.accounts[0]!.profileId = 'linked'
+    expect((await fetch(credentialsUrl + 'a0?profileId=linked', { method: 'DELETE' })).status).toBe(200)
+    expect(native.accounts).toHaveLength(0)
     expect((await native.post('/api/ig-accounts/import', { text: 'invalid' })).status).toBe(400)
     expect(
       (await native.post('/api/ig-accounts/create-batch', { modelId: 'model', count: 101 })).status,

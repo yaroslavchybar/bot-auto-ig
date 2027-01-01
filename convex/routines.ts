@@ -178,7 +178,7 @@ export const profileDetails = query({
       model: model ? { name: model.name } : null,
       automation: automation ? { name: automation.name, enabled: automation.isActive !== false, status: automation.status } : null,
       setup: setup ? {
-        usernameDone: setup.usernameDone, fullNameDone: setup.fullNameDone, avatarDone: setup.avatarDone,
+        avatarDone: setup.avatarDone,
         postsDone: setup.postSourceIds.length, postTarget: setup.postTarget,
         pending: setup.pending, error: setup.error,
       } : null,

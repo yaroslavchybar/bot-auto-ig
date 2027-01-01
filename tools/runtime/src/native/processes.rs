@@ -61,7 +61,6 @@ pub struct Processes {
     jobs: Mutex<HashMap<String, Arc<Job>>>,
     registry: Mutex<Vec<Registry>>,
     pub closed: broadcast::Sender<(String, Option<u64>)>,
-    pub setup: broadcast::Sender<(String, String)>,
     pub(super) starting: Mutex<()>,
     stopping: AtomicBool,
     log_secrets: Vec<String>,
@@ -96,7 +95,6 @@ impl Processes {
             jobs: Default::default(),
             registry: Default::default(),
             closed,
-            setup: broadcast::channel(1000).0,
             starting: Default::default(),
             stopping: AtomicBool::new(false),
             log_secrets,
@@ -572,11 +570,6 @@ impl Processes {
                         progress.terminal = Some(terminal(data["status"].as_str().unwrap_or("")));
                         progress.error = data["error"].as_str().map(str::to_owned);
                     }
-                    "model_setup_after_session" => {
-                        if let Some(profile) = data["profileId"].as_str() {
-                            let _ = self.setup.send((profile.into(), job.id.clone()));
-                        }
-                    }
                     _ => {}
                 }
                 if matches!(
@@ -598,7 +591,6 @@ impl Processes {
             if !matches!(
                 kind.as_str(),
                 "worker_waiting"
-                    | "model_setup_after_session"
                     | "display_allocated"
                     | "display_released"
             ) {

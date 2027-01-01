@@ -227,24 +227,20 @@ async function runRoutineProfile(options: {
     if (!access || !await routineReady(automationId, profile.id, false)) return
     const browsing = routine.activity?.warmup_enabled !== false
     if (browsing && !await prepareBrowsingDay(profile.id, routine.activity ?? {})) return
-    let hadActivity = false
     await withProfile(profile, { headless: routine.headless, openSession: deps.openSession, automationId }, async session => {
-      if (browsing) hadActivity = await withAiSettings(routine.ai,
-        () => deps.runSession(automation, profile.id, session.page, log, shouldStop, undefined, () => access)) === true
+      if (browsing) await withAiSettings(routine.ai,
+        () => deps.runSession(automation, profile.id, session.page, log, shouldStop, undefined, () => access))
       const modelId = automation.modelIds?.length === 1 ? automation.modelIds[0] : undefined
       if (modelId && routine.activity?.setup_enabled !== false && !shouldStop() && access) {
-        hadActivity = await deps.setupModel(profile.id, automationId, session.page, log,
-          () => shouldStop() || !access, setupSignal).catch(() => false) || hadActivity
+        await deps.setupModel(profile.id, automationId, session.page, log,
+          () => shouldStop() || !access, setupSignal).catch(() => false)
       }
       if (modelId && routine.activity?.posting_enabled !== false && !shouldStop() && access) {
-        hadActivity = await deps.postModelUpdate(profile.id, modelId, session.page, log,
-          () => shouldStop() || !access, setupSignal).catch(() => false) || hadActivity
+        await deps.postModelUpdate(profile.id, modelId, session.page, log,
+          () => shouldStop() || !access, setupSignal).catch(() => false)
       }
     })
     if (!browsing && access && !shouldStop()) await routineRecordSession(automationId, profile.id, false)
-    if (hadActivity && !shouldStop() && access) {
-      await event('model_setup_after_session', { profileId: profile.id })
-    }
   } catch (error) {
     if (shouldStop()) throw error
     if (!access) return

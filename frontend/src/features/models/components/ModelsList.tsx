@@ -65,9 +65,6 @@ function ModelCard({
             className="min-w-0 flex-1 text-left focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             <h3 className="truncate text-base font-semibold text-ink">{model.name}</h3>
-            <p className="mt-0.5 truncate text-sm text-subtle-copy">
-              {model.baseFullName || 'No full name yet'}
-            </p>
           </button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -86,7 +83,7 @@ function ModelCard({
                 onClick={() => onEdit(model)}
                 className="cursor-pointer hover:bg-panel-hover"
               >
-                <Pencil className="mr-2 h-4 w-4" /> Edit model
+                <Pencil className="mr-2 h-4 w-4" /> Rename model
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => onDelete(model)}

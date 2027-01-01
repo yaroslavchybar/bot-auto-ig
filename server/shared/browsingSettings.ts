@@ -25,7 +25,7 @@ export function validateBrowsingRanges(input: Record<string, unknown>) {
   if (typeof interval !== 'number' || !Number.isInteger(interval) || interval < 1 || interval > 365)
     throw new Error('Post interval must be 1–365 days')
   if (input.warmup_enabled === false && input.setup_enabled === false && input.posting_enabled === false)
-    throw new Error('Enable warm-up, profile setup or posting')
+    throw new Error('Enable warm-up, avatar setup or posting')
   for (const [name, minKey, maxKey] of [
     ['Daily browsing budget', 'warmup_min_minutes', 'warmup_max_minutes'],
     ['Sessions', 'session_min_minutes', 'session_max_minutes'],

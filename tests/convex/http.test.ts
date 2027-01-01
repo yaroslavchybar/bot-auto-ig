@@ -13,6 +13,24 @@ function stubEnv(env: Record<string, string>) {
   vi.stubGlobal('process', { env })
 }
 
+test('only the authenticated bridge can remove a saved credential by ID', async () => {
+  const t = createConvexTest()
+  stubEnv({ INTERNAL_API_KEY: 'secret-token' })
+  const id = await t.run(ctx => ctx.db.insert('igAccounts', {
+    usernameHash: 'unreadable', ciphertext: 'invalid', status: 'available', createdAt: 1,
+  }))
+  const remove = (token: string) => t.fetch('/api/ig-accounts-store', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify({ operation: 'remove', id }),
+  })
+  expect((await remove('wrong')).status).toBe(401)
+  expect(await t.run(ctx => ctx.db.get(id))).not.toBeNull()
+  expect((await remove('secret-token')).status).toBe(200)
+  expect(await t.run(ctx => ctx.db.get(id))).toBeNull()
+  expect((await remove('secret-token')).status).toBe(200)
+})
+
 test('content cleanup bridge queues only deleted models and acknowledges cleanup', async () => {
   const t = createConvexTest()
   stubEnv({ INTERNAL_API_KEY: 'secret-token' })
@@ -66,7 +84,7 @@ test('maps list responses for authorized requests', async () => {
   const body = await response.json()
 
   expect(response.status).toBe(200)
-  expect(body).toEqual([{ id: list!._id, contentKey: list!._id, name: 'Example model', fullNameVariations: [], usernames: [] }])
+  expect(body).toEqual([{ id: list!._id, contentKey: list!._id, name: 'Example model' }])
 })
 
 test('uses camelCase profile fields across the HTTP boundary', async () => {

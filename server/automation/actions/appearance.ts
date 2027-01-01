@@ -19,11 +19,12 @@ export function sessionTheme(timezone: string | undefined, now = Date.now()): In
 
 const dependencies = { click: clickLiveAction, check: assertInstagramReady, now: Date.now }
 
-export async function setSessionAppearance(page: Page, timezone: string | undefined, parent: BrowseSession,
+export async function setSessionAppearance(page: Page, parent: BrowseSession,
   log: ActionLogger, deps = dependencies): Promise<void> {
   parent.check()
+  const timezone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => undefined)
   const theme = sessionTheme(timezone, deps.now())
-  if (!theme) { log({ event: 'automation.session.appearance', outcome: 'skipped', reason: 'proxy_timezone_unknown' }); return }
+  if (!theme) { log({ event: 'automation.session.appearance', outcome: 'skipped', reason: 'browser_timezone_unknown' }); return }
   const root = page.locator(`html.__fb-${theme}-mode`)
   if (await root.isVisible()) { log({ event: 'automation.session.appearance', theme, timezone, outcome: 'unchanged' }); return }
   const setting = new BrowseSession(Math.min(parent.end, deps.now() + 30_000), () => parent.stopped())

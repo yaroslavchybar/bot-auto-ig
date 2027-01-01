@@ -12,9 +12,6 @@ export function useModels() {
             name: model.name,
             defaultOs: model.defaultOs,
             pauseNewProfiles: model.pauseNewProfiles,
-            baseFullName: model.baseFullName,
-            fullNameVariations: model.fullNameVariations,
-            usernames: model.usernames,
           }))
         : [],
     [data],

@@ -23,13 +23,19 @@ import { cn } from '@/lib/utils'
 
 const tabs = [
   { id: 'general', label: 'General', icon: Settings2 },
-  { id: 'warmup', label: 'Warm-up', icon: Flame },
-  { id: 'posting', label: 'Posting', icon: CalendarDays },
+  { id: 'warmup', label: 'Warm-up', icon: Flame, flag: 'warmup_enabled' },
+  { id: 'posting', label: 'Posting', icon: CalendarDays, flag: 'posting_enabled' },
   { id: 'interests', label: 'Interests', icon: Heart },
   { id: 'ai', label: 'AI settings', icon: BrainCircuit },
 ] as const
 
 type TabId = (typeof tabs)[number]['id']
+
+function visibleTabs(policy: RoutinePolicy) {
+  return tabs.filter((tab) =>
+    'flag' in tab ? (policy.activity[tab.flag] ?? browsingFlags[tab.flag]) : true,
+  )
+}
 
 export function ModelAutomation({
   automation,
@@ -68,6 +74,12 @@ export function ModelAutomation({
   const flag = (key: BrowsingFlagKey) => Boolean(policy.activity[key] ?? browsingFlags[key])
   const setActivity = (patch: Record<string, number | boolean | string>) =>
     change('activity', { ...policy.activity, ...patch })
+
+  function reset() {
+    const saved = routineDraft(automation?.routine)
+    setPolicy(saved)
+    if (!visibleTabs(saved).some(({ id }) => id === tab)) setTab('general')
+  }
 
   const [postsMin, postsMax] = warmupPostRange(policy)
   const warmupSummary = `Browse ${span(num('warmup_min_minutes'), num('warmup_max_minutes'))} min a day in ${span(num('session_min_minutes'), num('session_max_minutes'))} min sessions, resting ${span(num('rest_min_minutes'), num('rest_max_minutes'))} min between them.`
@@ -121,7 +133,7 @@ export function ModelAutomation({
           aria-label="Automation settings"
           className="flex shrink-0 gap-1 overflow-x-auto border-b border-line-soft p-2 md:w-44 md:flex-col md:border-r md:border-b-0 md:p-3"
         >
-          {tabs.map(({ id, label, icon: Icon }) => (
+          {visibleTabs(policy).map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
@@ -157,7 +169,7 @@ export function ModelAutomation({
                 onChange={(v) => setActivity({ engagement_enabled: v })}
               />
               <ToggleRow
-                label="Profile setup"
+                label="Avatar setup"
                 checked={flag('setup_enabled')}
                 onChange={(v) => setActivity({ setup_enabled: v })}
               />
@@ -167,7 +179,7 @@ export function ModelAutomation({
                 onChange={(v) => setActivity({ posting_enabled: v })}
               />
               <p className="text-xs text-muted-copy sm:col-span-2">
-                Engagement runs during warm-up. Disable setup only for profiles ready to post.
+                Engagement runs during warm-up. Avatar setup uses the content bank from day four.
               </p>
               <ToggleRow
                 wide
@@ -278,11 +290,7 @@ export function ModelAutomation({
       <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-line-soft px-6 py-3">
         <p className="min-w-0 truncate text-xs text-subtle-copy">{footerNote}</p>
         <div className="flex shrink-0 items-center gap-2">
-          <Button
-            variant="ghost"
-            disabled={!dirty || formDisabled}
-            onClick={() => setPolicy(routineDraft(automation?.routine))}
-          >
+          <Button variant="ghost" disabled={!dirty || formDisabled} onClick={reset}>
             Reset
           </Button>
           <Button

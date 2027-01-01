@@ -101,7 +101,7 @@ test('a profile returning from another model retains its publications and cadenc
 test('model actions use Kyiv calendar dates and respect disabled features and limits', () => {
   const startedAt = Date.parse('2026-03-26T22:30:00Z')
   const p = { startedAt, posts: 0, postTarget: 3 }
-  expect(modelAction(p, {})).toEqual({ name: 'Profile setup', date: '2026-03-29' })
+  expect(modelAction(p, {})).toEqual({ name: 'Avatar setup', date: '2026-03-30' })
   expect(modelAction(p, { setup_enabled: false })).toEqual({
     name: 'Publish photo',
     date: '2026-03-30',

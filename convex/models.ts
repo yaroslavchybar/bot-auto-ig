@@ -3,11 +3,6 @@ import { routineRetryState } from './routineErrors'
 import { DomainError } from './errors'
 import { v } from 'convex/values'
 import { internalMutation, mutation, query } from './_generated/server'
-import {
-  normalizeModelUsername,
-  isValidModelUsername,
-  isValidModelFullName,
-} from '../server/shared/modelIdentity'
 
 export const list = query({
   args: {},
@@ -15,27 +10,20 @@ export const list = query({
     (await ctx.db.query('models').collect()).sort((a, b) => a.createdAt - b.createdAt),
 })
 
-const identity = {
+const defaults = {
   pauseNewProfiles: v.optional(v.boolean()),
   defaultOs: v.optional(v.union(v.literal('windows'), v.literal('macos'))),
-  name: v.string(),
-  baseFullName: v.optional(v.string()),
-  fullNameVariations: v.optional(v.array(v.string())),
-  usernames: v.optional(v.array(v.string())),
 }
 
 export const create = mutation({
-  args: identity,
+  args: { name: v.string(), ...defaults },
   handler: async (ctx, args) => {
     const name = args.name.trim()
     if (!name) throw new DomainError('VALIDATION', 'name is required')
     const id = await ctx.db.insert('models', {
       name,
-      baseFullName: args.baseFullName?.trim(),
       defaultOs: args.defaultOs,
       pauseNewProfiles: args.pauseNewProfiles,
-      fullNameVariations: cleanFullNames(args.fullNameVariations),
-      usernames: cleanUsernames(args.usernames),
       createdAt: Date.now(),
     })
     await ctx.db.patch(id, { contentKey: String(id) })
@@ -44,20 +32,16 @@ export const create = mutation({
 })
 
 export const update = mutation({
-  args: { id: v.id('models'), ...identity },
+  args: { id: v.id('models'), name: v.optional(v.string()), ...defaults },
   handler: async (ctx, args) => {
-    const name = args.name.trim()
-    if (!name) throw new DomainError('VALIDATION', 'name cannot be empty')
+    const name = args.name?.trim()
+    if (name === '') throw new DomainError('VALIDATION', 'name cannot be empty')
     await ctx.db.patch(args.id, {
-      name,
+      ...(name !== undefined && { name }),
       ...(args.defaultOs !== undefined && { defaultOs: args.defaultOs }),
       ...(args.pauseNewProfiles !== undefined && { pauseNewProfiles: args.pauseNewProfiles }),
-      ...(args.baseFullName !== undefined ? { baseFullName: args.baseFullName.trim() } : {}),
-      ...(args.fullNameVariations !== undefined
-        ? { fullNameVariations: cleanFullNames(args.fullNameVariations) }
-        : {}),
-      ...(args.usernames !== undefined ? { usernames: cleanUsernames(args.usernames) } : {}),
     })
+    if (name === undefined) return ctx.db.get(args.id)
     for (const row of await ctx.db.query('automations').collect()) {
       if (row.routine && row.modelIds?.includes(args.id) && row.name !== name)
         await ctx.db.patch(row._id, { name })
@@ -65,22 +49,6 @@ export const update = mutation({
     return ctx.db.get(args.id)
   },
 })
-
-function cleanUsernames(input: string[] | undefined) {
-  const names = (input ?? []).map(normalizeModelUsername)
-  if (names.some((name) => !isValidModelUsername(name)))
-    throw new DomainError('VALIDATION', 'Invalid Instagram username')
-  return [...new Set(names)]
-}
-function cleanFullNames(input: string[] | undefined) {
-  const names = (input ?? []).map((name) => name.trim()).filter(Boolean)
-  if (names.some((name) => !isValidModelFullName(name)))
-    throw new DomainError(
-      'VALIDATION',
-      'Full names must be 3–80 letters, emoji, or name punctuation',
-    )
-  return [...new Set(names)]
-}
 
 export const remove = mutation({
   args: { id: v.id('models') },
@@ -127,11 +95,6 @@ export const remove = mutation({
       .collect())
       await ctx.db.delete(entry._id)
     for (const state of states) await ctx.db.delete(state._id)
-    for (const row of await ctx.db
-      .query('modelSetupGroupNames')
-      .withIndex('by_model_group', (q) => q.eq('modelId', id))
-      .collect())
-      await ctx.db.delete(row._id)
     await ctx.db.delete(id)
     await ctx.db.insert('modelContentCleanup', { contentKey: model.contentKey ?? String(id) })
     return true
@@ -226,8 +189,6 @@ export const profiles = query({
           issue,
           hasAccount: !!account,
           loggedInAt: account?.browserLoggedInAt,
-          usernameDone: current?.usernameDone,
-          fullNameDone: current?.fullNameDone,
           startedAt: current?.startedAt ?? account?.browserLoggedInAt,
           day: warmup?.day ?? 0,
           avatarDone: !!current?.avatarDone,

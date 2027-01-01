@@ -9,7 +9,6 @@ for (const scenario of [
   'ack missing',
   'uncertain',
   'caller stop',
-  'unavailable',
 ]) {
   test(`browser setup lease: ${scenario}`, () => {
     execFileSync(
@@ -24,7 +23,7 @@ for (const scenario of [
       let socket,timeout,entered,finishAction,stopped=false,calls=0,connections=0
       const started=new Promise(resolve=>{entered=resolve})
       const action=new Promise(resolve=>{finishAction=resolve})
-      const task={kind:'username',currentUsername:'old',value:'new'}
+      const task={kind:'avatar',currentUsername:'old',path:'avatar.jpg'}
       const results=[]
       const server=new WebSocketServer({host:'127.0.0.1',port:0})
       await new Promise(resolve=>server.once('listening',resolve))
@@ -35,7 +34,6 @@ for (const scenario of [
           if(value.result){
             results.push(value.result)
             if(scenario==='ack missing')client.terminate()
-            else if(value.result==='unavailable'&&!value.cancelled)client.send(JSON.stringify({ready:true,task:{...task,value:'other'}}))
             else client.send(JSON.stringify({saved:true}))
           }else client.send(JSON.stringify({ready:true,task:first?task:null}))
         })
@@ -45,7 +43,6 @@ for (const scenario of [
         calls++;entered();await action
         if(stop())return 'failed'
         if(scenario==='uncertain')return 'uncertain'
-        if(scenario==='unavailable'&&calls===1)return 'unavailable'
         return 'applied'
       }}))
       const originalTimer=globalThis.setTimeout
@@ -62,9 +59,9 @@ for (const scenario of [
         if(scenario==='caller stop')stopped=true
         await Bun.sleep(10);assert.equal(resolved,false,'The browser action must stop before the caller can reuse the page')
         finishAction()
-        assert.equal(await result,['success','unavailable'].includes(scenario))
-        assert.equal(calls,scenario==='unavailable'?2:1)
-        assert.deepEqual(results,scenario==='success'||scenario==='ack missing'?['applied']:scenario==='uncertain'?['uncertain']:scenario==='caller stop'?['failed']:scenario==='unavailable'?['unavailable','applied']:[])
+        assert.equal(await result,scenario==='success')
+        assert.equal(calls,1)
+        assert.deepEqual(results,scenario==='success'||scenario==='ack missing'?['applied']:scenario==='uncertain'?['uncertain']:scenario==='caller stop'?['failed']:[])
       } finally {
         globalThis.setTimeout=originalTimer
         for(const client of server.clients)client.terminate()

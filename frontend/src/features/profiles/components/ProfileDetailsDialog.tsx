@@ -217,8 +217,6 @@ function SetupSteps({
 }) {
   const postTarget = progress.postTarget ?? 9
   const steps = [
-    { label: 'Username', done: progress.usernameDone === true },
-    { label: 'Full name', done: progress.fullNameDone === true },
     { label: 'Avatar', done: progress.avatarDone === true },
     { label: `Posts ${progress.postsDone}/${postTarget}`, done: progress.postsDone >= postTarget },
   ]

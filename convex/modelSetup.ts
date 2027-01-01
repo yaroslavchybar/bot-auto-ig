@@ -66,10 +66,6 @@ export const modelSetupEnrollInternal = internalMutation({
 })
 
 const modelSetupPatchKeys = new Set([
-  'targetUsername',
-  'fullName',
-  'usernameDone',
-  'fullNameDone',
   'avatarDone',
   'postSourceIds',
   'postDates',
@@ -87,6 +83,7 @@ export const modelSetupPatchInternal = internalMutation({
   handler: async (ctx, { profileId, modelId, patch, clear }) => {
     if (
       !patch ||
+      (patch.pending !== undefined && !['avatar', 'post'].includes(patch.pending?.kind)) ||
       typeof patch !== 'object' ||
       Array.isArray(patch) ||
       [...Object.keys(patch), ...clear].some((key) => !modelSetupPatchKeys.has(key))
@@ -135,15 +132,10 @@ export const modelSetupReconcileInternal = internalMutation({
     const action = state.pending
     if (resolution === 'failed') {
       await ctx.db.patch(state._id, { pending: undefined, error: undefined })
-    } else if (action.kind === 'username') {
-      if (!state.targetUsername) throw new DomainError('VALIDATION', 'Target username is missing')
-      await ctx.db.patch(state._id, { usernameDone: true, pending: undefined, error: undefined })
-    } else if (action.kind === 'fullName') {
-      if (!state.fullName) throw new DomainError('VALIDATION', 'Target full name is missing')
-      await ctx.db.patch(state._id, { fullNameDone: true, pending: undefined, error: undefined })
     } else if (action.kind === 'avatar') {
       await ctx.db.patch(state._id, { avatarDone: true, pending: undefined, error: undefined })
     } else {
+      if (action.kind !== 'post') throw new DomainError('VALIDATION', 'Unknown setup action')
       if (!action.sourceId) throw new DomainError('VALIDATION', 'Post source is missing')
       const postSourceIds = [...state.postSourceIds, action.sourceId]
       const postDates = [...state.postDates, action.date]
@@ -154,30 +146,6 @@ export const modelSetupReconcileInternal = internalMutation({
         error: undefined,
       })
     }
-    return { kind: action.kind, targetUsername: state.targetUsername }
-  },
-})
-
-export const modelSetupGroupNameInternal = internalQuery({
-  args: { modelId: v.id('models'), group: v.number() },
-  handler: async (ctx, { modelId, group }) =>
-    (
-      await ctx.db
-        .query('modelSetupGroupNames')
-        .withIndex('by_model_group', (q) => q.eq('modelId', modelId).eq('group', group))
-        .first()
-    )?.name ?? null,
-})
-
-export const modelSetupSaveGroupNameInternal = internalMutation({
-  args: { modelId: v.id('models'), group: v.number(), name: v.string() },
-  handler: async (ctx, { modelId, group, name }) => {
-    const existing = await ctx.db
-      .query('modelSetupGroupNames')
-      .withIndex('by_model_group', (q) => q.eq('modelId', modelId).eq('group', group))
-      .first()
-    if (existing) return existing.name
-    await ctx.db.insert('modelSetupGroupNames', { modelId, group, name })
-    return name
+    return { kind: action.kind }
   },
 })

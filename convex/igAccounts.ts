@@ -20,7 +20,7 @@ const status = v.union(
 export const migrateLoginFields = internalMutation({
   args: { table: v.union(v.literal('proxies'), v.literal('igAccounts')) },
   handler: async (ctx, { table }) => {
-    const name = 'manual-login-v1-' + table
+    const name = table === 'proxies' ? 'proxy-cleanup-v2' : 'manual-login-v1-igAccounts'
     const state = await ctx.db.query('runtimeMigrations').withIndex('by_name', q => q.eq('name', name)).unique()
     if (state?.done) return
     const batch = await ctx.db.query(table).paginate({
@@ -34,9 +34,9 @@ export const migrateLoginFields = internalMutation({
             error: row.status === 'assigned' ? undefined : row.error,
           })
         }
-      } else if (row.purpose || row.loginClaim || row.loginCooldownUntil !== undefined || row.loginCooldownAccountId) {
+      } else if (row.country !== undefined || row.purpose || row.loginClaim || row.loginCooldownUntil !== undefined || row.loginCooldownAccountId) {
         await ctx.db.patch(row._id, {
-          purpose: undefined, loginClaim: undefined,
+          country: undefined, purpose: undefined, loginClaim: undefined,
           loginCooldownUntil: undefined, loginCooldownAccountId: undefined,
         })
       }
@@ -187,6 +187,26 @@ export const importEncryptedInternal = internalMutation({
   },
 })
 
+export const removeInternal = internalMutation({
+  args: { id: v.id('igAccounts'), profileId: v.optional(v.id('profiles')) },
+  handler: async (ctx, { id, profileId }) => {
+    const account = await ctx.db.get(id)
+    if (!account) return
+    if (account.profileId !== profileId)
+      throw new DomainError('CONFLICT', 'Account assignment changed. Refresh and try again.')
+    if (profileId) {
+      const profile = await ctx.db.get(profileId)
+      if (profile && (!profile.igAccountId || profile.igAccountId === id)) {
+        if (profile.inUse || profile.status === 'running' || profile.status === 'starting' ||
+          profile.status === 'deleting' || profile.pendingRenameFrom)
+          throw new DomainError('CONFLICT', 'Stop the linked profile and wait for any changes to finish.')
+        await ctx.db.patch(profileId, { igAccountId: undefined, paused: true })
+      }
+    }
+    await ctx.db.delete(id)
+  },
+})
+
 export const assignInternal = internalMutation({
   args: { id: v.id('igAccounts'), profileId: v.id('profiles') },
   handler: async (ctx, { id, profileId }) => {
@@ -235,19 +255,5 @@ export const setStateInternal = internalMutation({
       throw new DomainError('CONFLICT', 'Credential has no profile')
     if (account.status !== status || account.error !== error)
       await ctx.db.patch(id, { status, error })
-  },
-})
-
-export const setUsernameInternal = internalMutation({
-  args: { id: v.id('igAccounts'), usernameHash: v.string(), ciphertext: v.string() },
-  handler: async (ctx, { id, usernameHash, ciphertext }) => {
-    if (!(await ctx.db.get(id))) throw new DomainError('NOT_FOUND', 'Credential not found')
-    const existing = await ctx.db
-      .query('igAccounts')
-      .withIndex('by_username_hash', (q) => q.eq('usernameHash', usernameHash))
-      .first()
-    if (existing && existing._id !== id)
-      throw new DomainError('CONFLICT', 'Username already belongs to another credential')
-    await ctx.db.patch(id, { usernameHash, ciphertext })
   },
 })

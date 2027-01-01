@@ -85,11 +85,9 @@ test('failed reservation persistence keeps completed browsing metrics', async ()
   }), /Reservation save failed/)
 })
 
-test('startup receives the reserved proxy timezone and sets appearance before Stories or browsing', async () => {
-  const s = setup(8), begin = s.deps.begin
-  s.deps.begin = async (...args) => ({ ...await begin(...args), timezone: 'America/New_York' })
-  s.deps.appearance = async (_page, timezone, session) => {
-    assert.equal(timezone, 'America/New_York')
+test('startup sets appearance before Stories or browsing', async () => {
+  const s = setup(8)
+  s.deps.appearance = async (_page, session) => {
     assert.equal(session.end, Date.parse('2026-10-14T12:10:00Z'))
     assert.deepEqual(s.calls, ['check']); s.calls.push('appearance')
   }

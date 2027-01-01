@@ -110,9 +110,6 @@ export function mapModelToApi(list: any): any {
     id: list._id,
     contentKey: list.contentKey ?? String(list._id),
     name: list.name,
-    baseFullName: list.baseFullName,
-    fullNameVariations: list.fullNameVariations,
-    usernames: list.usernames,
   };
 }
 

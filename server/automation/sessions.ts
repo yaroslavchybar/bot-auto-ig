@@ -79,7 +79,7 @@ export async function runBrowsingSession(profileId: string, automationId: string
       const session = new BrowseSession(deadline, stopped)
       reason = await withUiDiagnosticContext({ session, stage: 'browsing_session' }, async () => {
         await deps.check(page, session)
-        await deps.appearance(page, plan.timezone, session, log)
+        await deps.appearance(page, session, log)
         if (config.watch_stories && !isInstagramHome(page)) {
           await page.goto('https://www.instagram.com/', {
             waitUntil: 'domcontentloaded', timeout: session.timeout(15_000),

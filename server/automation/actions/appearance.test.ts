@@ -4,7 +4,7 @@ import { errors, type Locator, type Page } from 'playwright-core'
 import { sessionTheme, setSessionAppearance } from './appearance.js'
 import { BrowseSession, SessionEnded } from './session.js'
 
-test('appearance follows proxy local time, daylight saving and exact day/night boundaries', () => {
+test('appearance follows browser local time, daylight saving and exact day/night boundaries', () => {
   for (const [time, expected] of [
     ['2026-07-01T10:59:59Z', 'dark'], ['2026-07-01T11:00:00Z', 'light'],
     ['2026-07-01T22:59:59Z', 'light'], ['2026-07-01T23:00:00Z', 'dark'],
@@ -48,10 +48,11 @@ function fixture(dark: boolean, time = '2026-10-15T12:00:00Z', panelVisible = tr
       if (visible(kind) !== (state === 'visible')) throw new errors.TimeoutError('Control state did not settle')
     },
   }) as unknown as Locator
-  const page = { locator: (selector: string) => locate(selector.startsWith('html.__fb-') ? selector.includes('dark') ? 'root-dark' : 'root-light' : 'menu'),
+  let browserZone = 'Europe/Kyiv'
+  const page = { evaluate: async () => browserZone, locator: (selector: string) => locate(selector.startsWith('html.__fb-') ? selector.includes('dark') ? 'root-dark' : 'root-light' : 'menu'),
     getByRole: (role: string) => locate(role === 'switch' ? 'switch' : 'dialogs'),
   } as unknown as Page
-  const deps: NonNullable<Parameters<typeof setSessionAppearance>[4]> = {
+  const deps: NonNullable<Parameters<typeof setSessionAppearance>[3]> = {
     now: () => now, check: async () => {},
     click: async (_page, target) => {
       const kind = (target as unknown as { kind: Target }).kind
@@ -64,10 +65,11 @@ function fixture(dark: boolean, time = '2026-10-15T12:00:00Z', panelVisible = tr
     },
   }
   const parent = new BrowseSession(Infinity, () => stopped)
-  const run = async (timezone: string | undefined = 'Europe/Kyiv') => {
+  const run = async (timezone = 'Europe/Kyiv') => {
+    browserZone = timezone
     const originalNow = Date.now
     Date.now = deps.now
-    try { await setSessionAppearance(page, timezone, parent, note => notes.push(note), deps) }
+    try { await setSessionAppearance(page, parent, note => notes.push(note), deps) }
     finally { Date.now = originalNow }
   }
   return { run, deps, clicks, notes, advance: (ms: number) => { now += ms },
@@ -99,11 +101,11 @@ test('slow humanized menu clicks still reach the theme switch and close More', a
   assert.equal(s.notes.at(-1)?.outcome, 'switched')
 })
 
-test('unknown proxy timezone leaves the page untouched', async () => {
+test('unknown browser timezone leaves the page untouched', async () => {
   const s = fixture(true)
   await s.run('Invalid/Zone')
   assert.deepEqual(s.clicks, []); assert.equal(s.dark(), true)
-  assert.equal(s.notes[0]?.reason, 'proxy_timezone_unknown')
+  assert.equal(s.notes[0]?.reason, 'browser_timezone_unknown')
 })
 
 test('a temporary appearance failure closes the menu and does not end browsing', async () => {

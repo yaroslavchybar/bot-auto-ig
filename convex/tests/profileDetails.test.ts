@@ -47,8 +47,6 @@ test('profile details include the current schedule, setup and assignment', async
       postSourceIds: ['one', 'two', 'three'],
       postDates: ['a', 'b', 'c'],
       postTarget: 3,
-      usernameDone: true,
-      fullNameDone: true,
       avatarDone: true,
       pending: { kind: 'post', date: dayKey() },
       error: 'Check this post',

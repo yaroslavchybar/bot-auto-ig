@@ -13,7 +13,11 @@ test('migration preserves schedules, budgets, tags, cookies, post progress and a
       ai: { interestMatch: { model: 'liquid/d1-ultra', prompt: 'Only fishing and art.' } },
     }
     const ids = await t.run(async ctx => {
-      const modelId = await ctx.db.insert('models', { name: 'Test', createdAt: 1 })
+      const modelId = await ctx.db.insert('models', {
+        name: 'Test', createdAt: 1, usernames: ['old'], baseFullName: 'Old Name',
+        fullNameVariations: ['First Last'], defaultOs: 'macos', pauseNewProfiles: true,
+      })
+      await ctx.db.insert('modelSetupGroupNames', { modelId, group: 0, name: 'Old Name' })
       const profileId = await ctx.db.insert('profiles', {
         name: 'Test', inUse: false, createdAt: 1, modelId,
         hasInstagramSession: true, scraperCooldownUntil: 50, outreachReady: true,
@@ -28,13 +32,20 @@ test('migration preserves schedules, budgets, tags, cookies, post progress and a
       })
       const setup = await ctx.db.insert('modelSetupStates', {
         profileId, modelId, startedAt: 1, postDates: ['2026-01-01'], postSourceIds: ['s'], outreachReadyMarked: true,
+        targetUsername: 'old', pending: { kind: 'username', date: '2026-01-02' }, error: 'Needs review',
+      })
+      const avatarProfile = await ctx.db.insert('profiles', { name: 'Other', modelId, createdAt: 2, inUse: false })
+      const avatar = await ctx.db.insert('modelSetupStates', {
+        profileId: avatarProfile, modelId, startedAt: 1, postDates: [], postSourceIds: [],
+        usernameDone: true, fullNameDone: true, fullName: 'Old Name',
+        pending: { kind: 'avatar', date: '2026-01-04', sourceId: 'photo' }, error: 'Needs review',
       })
       const cookies = await ctx.db.insert('profileCookies', { profileId, cookiesJson: '[]', instagramSessionId: 'old' })
       const totals = { follows: 3, warmupMinutes: 6, dms: 2, scraperRequests: 7 }
       const history = await ctx.db.insert('analyticsHistory', { startedAt: 1, totals })
       for (let day = 0; day < 101; day++)
         await ctx.db.insert('analyticsDays', { date: String(day), counts: totals })
-      return { automation, progress, setup, cookies, history, profileId }
+      return { modelId, avatar, automation, progress, setup, cookies, history, profileId }
     })
     expect((await t.query(api.automations.queries.list, {}))[0]?.routine).toEqual(routine)
     for (let pass = 0; pass < 2; pass++) {
@@ -50,6 +61,15 @@ test('migration preserves schedules, budgets, tags, cookies, post progress and a
       expect(progress).toMatchObject({ activeDays: 12, nextRunAt: 1500 })
       expect(progress).not.toHaveProperty('outreachUsedToday')
       const setup = await ctx.db.get(ids.setup)
+      const model = await ctx.db.get(ids.modelId)
+      expect(model).toMatchObject({ name: 'Test', defaultOs: 'macos', pauseNewProfiles: true })
+      for (const field of ['usernames', 'baseFullName', 'fullNameVariations'])
+        expect(model).not.toHaveProperty(field)
+      expect(await ctx.db.query('modelSetupGroupNames').collect()).toEqual([])
+      for (const field of ['targetUsername', 'pending', 'error']) expect(setup).not.toHaveProperty(field)
+      const avatar = await ctx.db.get(ids.avatar)
+      expect(avatar).toMatchObject({ pending: { kind: 'avatar', sourceId: 'photo' }, error: 'Needs review' })
+      for (const field of ['usernameDone', 'fullNameDone', 'fullName']) expect(avatar).not.toHaveProperty(field)
       expect(setup?.postSourceIds).toEqual(['s'])
       expect(setup).not.toHaveProperty('outreachReadyMarked')
       const cookies = await ctx.db.get(ids.cookies)

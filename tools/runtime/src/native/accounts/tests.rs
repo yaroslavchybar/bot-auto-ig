@@ -209,7 +209,7 @@ async fn content_recovery_queues_only_orphans_and_cleanup_retries_failed_acknowl
 }
 
 #[tokio::test]
-async fn shutdown_bounds_pending_setup_jobs() {
+async fn shutdown_stops_account_tasks() {
     let root = tempfile::tempdir().unwrap();
     let api = Arc::new(Api::from_env().unwrap());
     let profiles = Profiles::new(
@@ -223,13 +223,12 @@ async fn shutdown_bounds_pending_setup_jobs() {
         Content::new(root.path().join("content")),
         Subscriptions::new(api),
     );
-    accounts.launch(std::future::pending()).await;
-    let deadline = tokio::time::Instant::now() + Duration::from_millis(100);
-    tokio::time::timeout(Duration::from_secs(5), accounts.shutdown(deadline))
+    accounts.start().await;
+    tokio::time::timeout(Duration::from_secs(5), accounts.shutdown())
         .await
         .unwrap();
     assert!(*accounts.stop.borrow());
-    assert!(accounts.jobs.lock().await.is_empty());
+    assert!(accounts.tasks.lock().await.is_empty());
 }
 #[test]
 fn credentials_handle_colons_and_validate_authenticator() {
@@ -341,14 +340,14 @@ async fn browser_setup_prepares_without_mobile_and_keeps_uncertain_results_pendi
     for outcome in [
         "applied",
         "failed",
-        "unavailable",
+        "early",
         "uncertain",
         "save failure",
         "paused",
     ] {
         let root = tempfile::tempdir().unwrap();
         let progress = Arc::new(Mutex::new(
-            json!({"profileId":"p","modelId":"model","startedAt":api::now_ms()-5*86_400_000,"postSourceIds":[],"postDates":[]}),
+            json!({"profileId":"p","modelId":"model","startedAt":api::now_ms()-if outcome=="early"{86_400_000}else{5*86_400_000},"postSourceIds":[],"postDates":[]}),
         ));
         let account = Arc::new(Mutex::new({
             let encrypted = encrypt(
@@ -368,27 +367,20 @@ async fn browser_setup_prepares_without_mobile_and_keeps_uncertain_results_pendi
         let fixture=Fixture::start(move |request| {let account=stored.clone();let state=observed.clone();async move {
             match request.uri().path() {
                 "/api/automations/by-id"=>Json(json!({"isActive":true,"routine":{},"modelIds":["model"]})).into_response(),
-                "/api/profiles"=>Json(json!([{"id":"p","name":"example","createdAt":1,"igLoggedIn":true,"inUse":true,"status":"running","proxy":"work.test:80","paused":outcome=="paused","modelId":"model"}])).into_response(),
-                "/api/models"=>Json(json!([{"id":"model","usernames":["changed_name"]}])).into_response(),
+                "/api/profiles/by-id"=>Json(json!({"id":"p","name":"example","createdAt":1,"igLoggedIn":true,"inUse":true,"status":"running","proxy":"work.test:80","paused":outcome=="paused","modelId":"model"})).into_response(),
+                "/api/models"=>Json(json!([{"id":"model"}])).into_response(),
                 "/api/routines/ready"=>Json(json!(true)).into_response(),
                 "/api/ig-accounts-store"=>{
                     let body=test_support::body(request).await;
                     let value=match profiles::text(&body,"operation") {
                         "byProfile"|"byId"=>account.lock().await.clone(),
-                        "modelSetupList"=>json!([state.lock().await.clone()]),
                         "modelSetupByProfile"=>state.lock().await.clone(),
                         "modelSetupPatch"=>{
-                            if outcome=="save failure"&&body["patch"]["usernameDone"]==true{return axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response();}
+                            if outcome=="save failure"&&body["patch"]["avatarDone"]==true{return axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response();}
                             let mut current=state.lock().await;
                             for(key,value)in body["patch"].as_object().unwrap(){current[key]=value.clone();}
                             for key in body["clear"].as_array().unwrap(){current.as_object_mut().unwrap().remove(key.as_str().unwrap());}
                             json!({"ok":true})
-                        },
-                        "setUsername"=>{
-                            let encrypted:Encrypted=serde_json::from_value(body.clone()).unwrap();
-                            let credentials=decrypt(&[0xaa;32],&encrypted).unwrap();
-                            assert_eq!(credentials.username,"changed_name");assert_eq!(credentials.password,"password");
-                            let mut current=account.lock().await;current["ciphertext"]=body["ciphertext"].clone();current["usernameHash"]=body["usernameHash"].clone();json!({"ok":true})
                         },
                         _=>panic!("Unexpected setup mutation"),
                     };Json(value).into_response()
@@ -409,20 +401,24 @@ async fn browser_setup_prepares_without_mobile_and_keeps_uncertain_results_pendi
             Subscriptions::new(api),
         );
         Arc::get_mut(&mut accounts).unwrap().credential_key = Some(vec![0xaa; 32]);
+        let dir = root.path().join("content/model");
+        std::fs::create_dir_all(dir.join("avatars/photo/variants")).unwrap();
+        std::fs::write(dir.join("avatars/photo/variants/one.jpg"), b"fixture").unwrap();
+        std::fs::write(dir.join("manifest.json"),json!([{"id":"photo","name":"source.jpg","kind":"avatars","variants":["one.jpg"],"assigned":{},"createdAt":1}]).to_string()).unwrap();
         let mut model = None;
         let task = accounts
             .prepare_browser_setup("p", "automation", &mut model)
             .await
             .unwrap();
-        if outcome == "paused" {
+        if outcome == "paused" || outcome == "early" {
             assert!(task.is_null());
             assert!(progress.lock().await["pending"].is_null());
             continue;
         }
-        assert_eq!(task["kind"], "username");
-        assert_eq!(task["value"], "changed_name");
+        assert_eq!(task["kind"], "avatar");
+        assert_eq!(task["sourceId"], "photo");
         assert_eq!(task["currentUsername"], "example");
-        assert_eq!(progress.lock().await["pending"]["kind"], "username");
+        assert_eq!(progress.lock().await["pending"]["kind"], "avatar");
         let result = accounts
             .finish_browser_setup(
                 "p",
@@ -442,10 +438,10 @@ async fn browser_setup_prepares_without_mobile_and_keeps_uncertain_results_pendi
         }
         let state = progress.lock().await.clone();
         if outcome == "applied" {
-            assert_eq!(state["usernameDone"], true);
+            assert_eq!(state["avatarDone"], true);
             assert!(state["pending"].is_null());
         } else if ["uncertain", "save failure"].contains(&outcome) {
-            assert_eq!(state["pending"]["kind"], "username");
+            assert_eq!(state["pending"]["kind"], "avatar");
             assert!(accounts
                 .prepare_browser_setup("p", "automation", &mut model)
                 .await

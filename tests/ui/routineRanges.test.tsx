@@ -57,6 +57,32 @@ test('new automation belongs to the current model and can save defaults', async 
   expect(create.disabled).toBe(false)
 })
 
+test('the sidebar follows feature switches and reset returns to General if the open tab disappears', async () => {
+  const automation = {
+    _id: 'automation',
+    routine: { ...defaultRoutine, activity: { warmup_enabled: false, warmup_min_minutes: 12 } },
+  } as unknown as Doc<'automations'>
+  view = mount()
+  await view.render(<ModelAutomation automation={automation} model={{ id: 'model', name: 'Routine' }} />)
+
+  const tabs = () => Array.from(document.querySelectorAll('nav button'), (tab) => tab.textContent)
+  const toggle = async (name: string) => {
+    const row = [...document.querySelectorAll('label')].find((label) => label.textContent === name)!
+    await act(async () => row.querySelector<HTMLButtonElement>('[role="switch"]')!.click())
+  }
+
+  expect(tabs()).toEqual(['General', 'Posting', 'Interests', 'AI settings'])
+  await toggle('Posting')
+  expect(tabs()).toEqual(['General', 'Interests', 'AI settings'])
+  await toggle('Warm-up')
+  expect(tabs()).toEqual(['General', 'Warm-up', 'Interests', 'AI settings'])
+  await click('Warm-up')
+  expect(document.querySelector<HTMLInputElement>('[aria-label="Daily browsing minimum"]')?.value).toBe('12')
+  await click('Reset')
+  expect(tabs()).toEqual(['General', 'Posting', 'Interests', 'AI settings'])
+  expect(document.querySelector('nav [aria-current="page"]')?.textContent).toBe('General')
+})
+
 test('warm-up editor shows default schedules and saves changed browsing settings', async () => {
   const save = vi.fn().mockResolvedValue(undefined)
   vi.mocked(useQuery).mockReturnValue([])

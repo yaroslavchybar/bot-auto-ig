@@ -135,9 +135,6 @@ function ProxyMobileCard({
           <p className="mt-2 truncate font-mono text-xs text-subtle-copy">
             {maskProxyForDisplay(proxy.proxy)}
           </p>
-          {proxy.country && (
-            <p className="mt-1 text-xs text-subtle-copy">{proxy.country.toUpperCase()}</p>
-          )}
           <p className="mt-1 text-xs text-subtle-copy">
             Usage:{' '}
             <span
@@ -193,9 +190,6 @@ function ProxyDesktopRow({
       </TableCell>
       <TableCell className="font-medium">
         <span className="text-ink">{proxy.name}</span>
-        {proxy.country && (
-          <span className="ml-2 text-xs text-subtle-copy">{proxy.country.toUpperCase()}</span>
-        )}
       </TableCell>
       <TableCell>
         <ProxyTypeBadge proxyType={proxy.proxyType} />

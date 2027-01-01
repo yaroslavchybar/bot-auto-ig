@@ -15,7 +15,6 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { ProxiesForm } from './components/ProxiesForm'
-import { CountrySelect } from './components/CountrySelect'
 import { ProxiesList } from './components/ProxiesList'
 import { useProxiesPage } from './hooks/useProxiesPage'
 import { useMutation } from 'convex/react'
@@ -31,7 +30,6 @@ export function ProxiesPage() {
   const [importOpen, setImportOpen] = useState(false)
   const [importFile, setImportFile] = useState<File | null>(null)
   const [importType, setImportType] = useState<'http' | 'socks5'>('http')
-  const [importCountry, setImportCountry] = useState('')
   const [importNotice, setImportNotice] = useState('')
   const [importError, setImportError] = useState('')
 
@@ -42,8 +40,8 @@ export function ProxiesPage() {
   }
 
   async function handleImport() {
-    if (!importFile || !importCountry || importing) {
-      setImportError('Choose a TXT file and country')
+    if (!importFile || importing) {
+      setImportError('Choose a TXT file')
       return
     }
     setImporting(true)
@@ -53,7 +51,6 @@ export function ProxiesPage() {
       const result = await importMany({
         text: await importFile.text(),
         proxyType: importType,
-        country: importCountry,
       })
       setImportNotice(`Imported ${result.imported} proxies; skipped ${result.skipped}.`)
       setImportOpen(false)
@@ -145,7 +142,6 @@ export function ProxiesPage() {
                 </SelectContent>
               </Select>
             </div>
-            <CountrySelect value={importCountry} onChange={setImportCountry} disabled={importing} />
             {importError && (
               <p role="alert" className="text-sm text-status-danger">
                 {importError}
@@ -165,7 +161,7 @@ export function ProxiesPage() {
             </Button>
             <Button
               onClick={() => void handleImport()}
-              disabled={importing || !importFile || !importCountry}
+              disabled={importing || !importFile}
             >
               {importing ? 'Importing...' : 'Import proxies'}
             </Button>

@@ -15,12 +15,10 @@ import {
 
 export function BatchCreateForm({
   fixedModelId,
-  inline,
   onCreated,
   onCancel,
 }: {
   fixedModelId?: string
-  inline?: boolean
   onCreated: () => void | Promise<void>
   onCancel: () => void
 }) {
@@ -66,52 +64,7 @@ export function BatchCreateForm({
       setBusy(false)
     }
   }
-  if (inline)
-    return (
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          void create()
-        }}
-        className="space-y-2"
-      >
-        <div className="flex items-center gap-2">
-          <Input
-            type="number"
-            aria-label="New profiles"
-            className="h-8 w-20 bg-field"
-            value={count || ''}
-            min={1}
-            max={100}
-            disabled={busy}
-            onChange={(e) => setCount(Number(e.target.value))}
-          />
-          <Button
-            size="sm"
-            className="brand-button"
-            disabled={busy || !modelId || invalidCount || overAvailable}
-          >
-            {busy ? 'Creating…' : 'Create profiles'}
-          </Button>
-        </div>
-        <p className="text-xs text-muted-copy">
-          {available === null
-            ? error
-              ? 'Accounts unavailable'
-              : 'Checking accounts…'
-            : available +
-              (availableCapped ? '+' : '') +
-              (available === 1 ? ' account available' : ' accounts available')}{' '}
-          · Automatic proxy
-        </p>
-        {overAvailable && <p className="text-xs text-status-warning">More accounts required</p>}
-        {error && (
-          <p role="alert" className="text-xs text-status-danger">
-            {error}
-          </p>
-        )}
-      </form>
-    )
+
   return (
     <div className="flex flex-col">
       <div className="grid gap-5 pb-2">

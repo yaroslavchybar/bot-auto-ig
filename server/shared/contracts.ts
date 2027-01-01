@@ -27,7 +27,6 @@ export type WebSocketEventType =
   | 'session_started'
   | 'profile_started'
   | 'profile_completed'
-  | 'model_setup_after_session'
   | 'session_decision'
   | 'session_ended'
   | 'worker_waiting'

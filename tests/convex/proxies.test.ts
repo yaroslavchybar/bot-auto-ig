@@ -7,22 +7,22 @@ test('TXT import normalizes proxies, skips duplicates, and defaults to three pro
   const t = createConvexTest()
   const result = await t.mutation(api.proxies.importMany, {
     text: '203.0.113.10:5432:demo:example\n203.0.113.10:5432:demo:example',
-    proxyType: 'http', country: 'us',
+    proxyType: 'http',
   })
   expect(result).toEqual({ imported: 1, skipped: 1 })
   const rows = (await t.query(api.proxies.listPage, { search: '', cursor: null, pageSize: 100 })).page
-  expect(rows[0]).toMatchObject({ maxProfiles: 3, country: 'us',
+  expect(rows[0]).not.toHaveProperty('country')
+  expect(rows[0]).toMatchObject({ maxProfiles: 3,
     proxy: 'http://demo:example@203.0.113.10:5432' })
 })
 
-test('imported proxies keep protocol and country and support profile assignments', async () => {
+test('imported proxies keep protocol and support profile assignments', async () => {
   const t = createConvexTest()
   await t.mutation(api.proxies.importMany, {
     text: 'gate.example.com:1080:login:secret', proxyType: 'socks5',
-    country: 'ro',
   })
   const [saved] = (await t.query(api.proxies.listPage, { search: '', cursor: null, pageSize: 100 })).page
-  expect(saved).toMatchObject({ country: 'ro', proxyType: 'socks5',
+  expect(saved).toMatchObject({ proxyType: 'socks5',
     proxy: 'socks5://login:secret@gate.example.com:1080' })
   await seedProfile(t, { name: 'Assigned', proxy: saved.proxy, proxyType: saved.proxyType })
   const result = await t.query(api.proxies.listPage, { search: '', cursor: null, pageSize: 100 })
@@ -179,6 +179,7 @@ test('migration merges both proxy categories without changing assignments or lim
       status: 'assigned', retryAfter: 5000, error: 'Old retry',
     })
     const saved = (await ctx.db.query('proxies').unique())!
+    await ctx.db.insert('runtimeMigrations', { name: 'manual-login-v1-proxies', cursor: '', done: true })
     await ctx.db.patch(saved._id, { purpose: 'work', maxProfiles: 1 })
     await ctx.db.insert('proxies', {
       name: 'Second', proxy: 'http://free.test:8080', proxyType: 'http', country: 'us',
@@ -199,13 +200,13 @@ test('migration merges both proxy categories without changing assignments or lim
   const rows = await t.run(ctx => ctx.db.query('proxies').collect())
   expect(rows).toHaveLength(2)
   for (const row of rows)
-    for (const field of ['purpose', 'loginClaim', 'loginCooldownUntil', 'loginCooldownAccountId'])
+    for (const field of ['country', 'purpose', 'loginClaim', 'loginCooldownUntil', 'loginCooldownAccountId'])
       expect(row).not.toHaveProperty(field)
   const result = await t.query(api.proxies.listPage, { search: '', cursor: null, pageSize: 100 })
   expect(result.page.find(p => p.proxy === 'http://used.test:8080')).toMatchObject({
     maxProfiles: 1, usage: { count: 1, profileNames: ['Existing'] },
   })
   expect(result.page.find(p => p.name === 'Second')).toMatchObject({
-    country: 'us', maxProfiles: 2, usage: { count: 0 },
+    maxProfiles: 2, usage: { count: 0 },
   })
 })

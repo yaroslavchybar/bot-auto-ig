@@ -28,8 +28,6 @@ export function modelMidnight(date: string) {
 type Activity = Record<string, boolean | number | string>
 type Progress = {
   startedAt?: number
-  usernameDone?: boolean
-  fullNameDone?: boolean
   avatarDone?: boolean
   lastPost?: string
   posts: number
@@ -41,8 +39,8 @@ export function modelAction(progress: Progress, activity: Activity) {
   const start = modelDay(progress.startedAt)
   if (!progress.avatarDone && activity.setup_enabled !== false)
     return {
-      name: 'Profile setup',
-      date: afterDays(start, progress.usernameDone && progress.fullNameDone ? 3 : 2),
+      name: 'Avatar setup',
+      date: afterDays(start, 3),
     }
   if (activity.posting_enabled === false || progress.posts >= (progress.postTarget ?? 9)) return
   const earliest = afterDays(start, 3)

@@ -42,8 +42,6 @@ const details: NonNullable<FunctionReturnType<typeof api.routines.profileDetails
   model: { name: 'Model A' },
   automation: { name: 'Automation A', enabled: true, status: 'cancelled' },
   setup: {
-    usernameDone: true,
-    fullNameDone: true,
     avatarDone: true,
     postsDone: 3,
     postTarget: 3,

@@ -13,7 +13,8 @@ export function useModelsPage() {
   const { handleError } = useErrorHandler()
   const createModel = useMutation(api.models.create)
   const deleteModel = useMutation(api.models.remove)
-  const [isCreateOpen, setIsCreateOpen] = useState(false)
+  const renameModel = useMutation(api.models.update)
+  const [editor, setEditor] = useState<Model | 'new' | null>(null)
   const [deleteModelTargetId, setDeleteModelTargetId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const deleteModelTarget = useMemo(
@@ -22,19 +23,24 @@ export function useModelsPage() {
   )
 
   const handleSave = useCallback(
-    async (values: { name: string; baseFullName: string; usernames: string[] }) => {
+    async (name: string) => {
+      if (!editor) return
       setSaving(true)
       try {
-        const created = await createModel(values)
-        if (created) navigate("/models/" + created._id)
-        setIsCreateOpen(false)
+        if (editor === 'new') {
+          const created = await createModel({ name })
+          if (created) navigate('/models/' + created._id)
+        } else {
+          await renameModel({ id: editor.id as Id<'models'>, name })
+        }
+        setEditor(null)
       } catch (error) {
-        handleError(error, 'Create model')
+        handleError(error, editor === 'new' ? 'Create model' : 'Rename model')
       } finally {
         setSaving(false)
       }
     },
-    [createModel, handleError, navigate],
+    [createModel, editor, renameModel, handleError, navigate],
   )
 
   const handleDelete = useCallback(async () => {
@@ -54,13 +60,15 @@ export function useModelsPage() {
     models,
     loading,
     saving,
-    isCreateOpen,
-    setIsCreateOpen,
+    editor,
     deleteModelTarget,
     setDeleteModelTargetId,
-    handleCreate: () => setIsCreateOpen(true),
+    handleCreate: () => setEditor('new'),
+    handleRename: (model: Model) => setEditor(model),
     handleDeleteClick: (model: Model) => setDeleteModelTargetId(model.id),
-    handleCloseCreate: () => setIsCreateOpen(false),
+    closeEditor: () => {
+      if (!saving) setEditor(null)
+    },
     handleSave,
     handleDelete,
   }

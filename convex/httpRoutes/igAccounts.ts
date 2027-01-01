@@ -75,25 +75,16 @@ export function registerIgAccountRoutes(http: HttpRouter): void {
               resolution: body.resolution,
             }),
           )
-        case 'modelSetupGroupName':
-          return jsonResponse(
-            await ctx.runQuery(internal.modelSetup.modelSetupGroupNameInternal, {
-              modelId: body.modelId,
-              group: body.group,
-            }),
-          )
-        case 'modelSetupSaveGroupName':
-          return jsonResponse(
-            await ctx.runMutation(internal.modelSetup.modelSetupSaveGroupNameInternal, {
-              modelId: body.modelId,
-              group: body.group,
-              name: body.name,
-            }),
-          )
         case 'import':
           return jsonResponse(
             await ctx.runMutation(internal.igAccounts.importEncryptedInternal, { rows: body.rows }),
           )
+        case 'remove':
+          await ctx.runMutation(internal.igAccounts.removeInternal, {
+            id: body.id,
+            profileId: body.profileId,
+          })
+          return jsonResponse({ ok: true })
         case 'assign':
           await ctx.runMutation(internal.igAccounts.assignInternal, {
             id: body.id,
@@ -105,13 +96,6 @@ export function registerIgAccountRoutes(http: HttpRouter): void {
             id: body.id,
             status: body.status,
             error: body.error,
-          })
-          return jsonResponse({ ok: true })
-        case 'setUsername':
-          await ctx.runMutation(internal.igAccounts.setUsernameInternal, {
-            id: body.id,
-            usernameHash: body.usernameHash,
-            ciphertext: body.ciphertext,
           })
           return jsonResponse({ ok: true })
         default:

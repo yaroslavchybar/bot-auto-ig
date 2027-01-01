@@ -9,13 +9,13 @@ import type { ActionLogger, StopCheck } from '../automation/actions/shared.js'
 import { runtimeHeaders, runtimeUrl } from '../shared/runtime.js'
 import { shutdownSignal } from '../browser/lifecycle.js'
 
-function setupStep(
+export function setupModelInSession(
   profileId: string,
   automationId: string,
   page: Page,
   log: ActionLogger,
   shouldStop: StopCheck,
-  signal: AbortSignal,
+  signal: AbortSignal = shutdownSignal,
 ): Promise<boolean> {
   if (signal.aborted || shouldStop()) return Promise.resolve(false)
   return new Promise((resolve) => {
@@ -33,7 +33,6 @@ function setupStep(
       cancellationSent = false,
       applied = false
     let acknowledgementTimer: ReturnType<typeof setTimeout> | undefined
-    let lastTask = ''
     const finish = (saved = false) => {
       if (settled) return
       if (running) {
@@ -90,10 +89,7 @@ function setupStep(
           return
         }
         if (cancellationSent) return
-        const identity = JSON.stringify([value.task.kind, value.task.value, value.task.path])
-        if (!value.ready || running || identity === lastTask) return
-        lastTask = identity
-        awaitingSave = false
+        if (!value.ready || running || awaitingSave) return
         if (cancelled || shouldStop()) {
           cancelled = awaitingSave = true
           awaitAcknowledgement()
@@ -127,20 +123,4 @@ function setupStep(
       })
     })
   })
-}
-
-export async function setupModelInSession(
-  profileId: string,
-  automationId: string,
-  page: Page,
-  log: ActionLogger,
-  shouldStop: StopCheck,
-  signal: AbortSignal = shutdownSignal,
-): Promise<boolean> {
-  let applied = false
-  for (let step = 0; step < 3 && !shouldStop(); step++) {
-    if (!(await setupStep(profileId, automationId, page, log, shouldStop, signal))) break
-    applied = true
-  }
-  return applied
 }

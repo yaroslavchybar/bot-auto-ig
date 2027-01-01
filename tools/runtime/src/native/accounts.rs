@@ -178,7 +178,6 @@ pub struct Accounts {
     actions: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     stop: watch::Sender<bool>,
     tasks: Mutex<Vec<tokio::task::JoinHandle<()>>>,
-    jobs: Mutex<tokio::task::JoinSet<()>>,
     #[cfg(test)]
     credential_key: Option<Vec<u8>>,
 }
@@ -198,7 +197,6 @@ impl Accounts {
             actions: Default::default(),
             stop,
             tasks: Default::default(),
-            jobs: Default::default(),
             #[cfg(test)]
             credential_key: None,
         })
@@ -328,30 +326,6 @@ impl Accounts {
         }
         Ok(rows)
     }
-    pub async fn set_username(&self, id: &str, username: &str) -> Result<()> {
-        if !valid_username(username) {
-            return Err(Failure::invalid("Invalid IG username"));
-        }
-        let account = self.account("byId", json!({"id":id})).await?;
-        if account.is_null() {
-            return Err(Failure::missing("Credential not found"));
-        }
-        if profiles::text(&account, "username").eq_ignore_ascii_case(username) {
-            return Ok(());
-        }
-        let encrypted = encrypt(
-            &self.credential_key()?,
-            &Credentials {
-                username: username.into(),
-                password: profiles::text(&account, "password").into(),
-                authenticator_key: profiles::text(&account, "authenticatorKey").into(),
-            },
-        )?;
-        let mut body = serde_json::to_value(encrypted)?;
-        body["id"] = json!(id);
-        self.store("setUsername", body).await?;
-        Ok(())
-    }
     pub async fn action_lock(&self, profile: &str) -> Result<OwnedMutexGuard<()>> {
         let mut actions = self.actions.lock().await;
         actions.retain(|_, v| Arc::strong_count(v) > 1);
@@ -389,20 +363,12 @@ impl Accounts {
         self.store("setState", body).await?;
         Ok(result.is_ok())
     }
-    async fn launch(&self, work: impl std::future::Future<Output = ()> + Send + 'static) {
-        let mut jobs = self.jobs.lock().await;
-        while jobs.try_join_next().is_some() {}
-        if *self.stop.borrow() || jobs.len() >= 1000 {
-            return;
-        }
-        jobs.spawn(work);
-    }
     pub async fn start(self: &Arc<Self>) {
         let mut tasks = self.tasks.lock().await;
         if !tasks.is_empty() || *self.stop.borrow() {
             return;
         }
-        for kind in ["maintenance", "setup", "model", "content"] {
+        for kind in ["maintenance", "setup", "content"] {
             let state = self.clone();
             let mut stop = self.stop.subscribe();
             tasks.push(tokio::spawn(async move {
@@ -410,7 +376,6 @@ impl Accounts {
                     let work = async {
                         match kind {
                             "maintenance" => state.watch_maintenance().await,
-                            "model" => state.watch_model().await,
                             "content" => state.periodic_recovery().await,
                             _ => state.watch_setup(Value::Null).await,
                         }
@@ -421,42 +386,10 @@ impl Accounts {
             }));
         }
     }
-    pub async fn shutdown(&self, deadline: tokio::time::Instant) {
+    pub async fn shutdown(&self) {
         self.stop.send_replace(true);
         for task in self.tasks.lock().await.drain(..) {
             let _ = task.await;
-        }
-        let mut jobs = self.jobs.lock().await;
-        if tokio::time::timeout_at(deadline, async {
-            while jobs.join_next().await.is_some() {}
-        })
-        .await
-        .is_err()
-        {
-            jobs.shutdown().await;
-        }
-    }
-    async fn watch_model(self: &Arc<Self>) -> Result<()> {
-        let mut events = self.profiles.processes.setup.subscribe();
-        loop {
-            match events.recv().await {
-                Ok((profile, automation)) => {
-                    let state = self.clone();
-                    self.launch(async move {
-                        if let Err(error) = state.advance_setup(&profile, &automation).await {
-                            ig_service_common::service_error("model.setup_failed", &error.message);
-                        }
-                    })
-                    .await;
-                }
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                    ig_service_common::service_error(
-                        "model.setup_lagged",
-                        "Model setup will resume after the next session",
-                    )
-                }
-                Err(_) => return Err(Failure::unavailable("Model setup channel ended")),
-            }
         }
     }
     async fn watch_maintenance(&self) -> Result<()> {

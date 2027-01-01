@@ -13,7 +13,18 @@ export const retired = {
     scraperCooldownUntil: oldNumber,
   },
   profileCookies: { instagramSessionId: oldString },
-  modelSetupStates: { outreachReadyMarked: oldFlag },
+  models: {
+    baseFullName: oldString,
+    fullNameVariations: v.optional(v.array(v.string())),
+    usernames: v.optional(v.array(v.string())),
+  },
+  modelSetupStates: {
+    outreachReadyMarked: oldFlag,
+    targetUsername: oldString,
+    fullName: oldString,
+    usernameDone: oldFlag,
+    fullNameDone: oldFlag,
+  },
   accountProgress: {
     outreachIncrease: oldNumber,
     outreachQuotaDate: oldString,

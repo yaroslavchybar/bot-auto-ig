@@ -2,6 +2,28 @@ import { expect, test, vi } from 'vite-plus/test'
 import { api, internal } from '../../convex/_generated/api'
 import { createConvexTest, seedModel, seedProfile } from './helpers'
 
+test('deleting a linked credential requires the same idle profile and preserves its browser session', async () => {
+  const t = createConvexTest()
+  const profileId = (await seedProfile(t))!._id
+  const id = await t.run(async ctx => {
+    const id = await ctx.db.insert('igAccounts', {
+      profileId, usernameHash: 'linked', ciphertext: 'stored', status: 'connected', createdAt: 1,
+    })
+    await ctx.db.patch(profileId, { igAccountId: id, igLoggedIn: true, inUse: true })
+    return id
+  })
+  const remove = internal.igAccounts.removeInternal
+  await expect(t.mutation(remove, { id })).rejects.toThrow('assignment changed')
+  await expect(t.mutation(remove, { id, profileId })).rejects.toThrow('Stop the linked profile')
+  expect(await t.run(ctx => ctx.db.get(id))).not.toBeNull()
+  await t.run(ctx => ctx.db.patch(profileId, { inUse: false }))
+  await t.mutation(remove, { id, profileId })
+  expect(await t.run(ctx => ctx.db.get(id))).toBeNull()
+  const profile = await t.run(ctx => ctx.db.get(profileId))
+  expect(profile).toMatchObject({ paused: true, igLoggedIn: true })
+  expect(profile).not.toHaveProperty('igAccountId')
+})
+
 test('setup starts are rounded up and reject invalid times', async () => {
   const t = createConvexTest()
   const list = (await seedModel(t, 'Model'))!
@@ -135,29 +157,12 @@ test('model setup validates posts and resets after a move', async () => {
     { profileId: profile._id, modelId: second._id, startedAt: 2 })
   const state = (await t.query(internal.modelSetup.modelSetupListInternal, {}))[0]!
   expect(state).toMatchObject({ modelId: second._id, postSourceIds: [], startedAt: 2 })
-  await t.mutation(internal.modelSetup.modelSetupPatchInternal, { profileId: profile._id, modelId: second._id,
-    patch: { targetUsername: 'first_name', pending: { kind: 'username', date: '2026-09-27' } },
-    clear: [] })
-  await t.mutation(internal.modelSetup.modelSetupReconcileInternal,
-    { profileId: profile._id, resolution: 'completed' })
-  expect((await t.query(internal.modelSetup.modelSetupListInternal, {}))[0])
-    .toMatchObject({ usernameDone: true, targetUsername: 'first_name', postSourceIds: [] })
-  expect((await t.query(internal.modelSetup.modelSetupListInternal, {}))[0]?.pending).toBeUndefined()
-  await t.mutation(internal.modelSetup.modelSetupPatchInternal, { profileId: profile._id, modelId: second._id,
-    patch: { targetUsername: 'new_name', pending: { kind: 'username', date: '2026-09-27' } },
-    clear: [] })
-  await t.mutation(internal.modelSetup.modelSetupReconcileInternal,
-    { profileId: profile._id, resolution: 'completed' })
-  expect((await t.query(internal.modelSetup.modelSetupListInternal, {}))[0])
-    .toMatchObject({ usernameDone: true, targetUsername: 'new_name' })
-  expect((await t.query(internal.modelSetup.modelSetupListInternal, {}))[0]?.fullNameDone)
-    .toBeUndefined()
-  await t.mutation(internal.modelSetup.modelSetupPatchInternal, { profileId: profile._id, modelId: second._id,
-    patch: { fullName: 'New Name', pending: { kind: 'fullName', date: '2026-09-27' } }, clear: [] })
-  await t.mutation(internal.modelSetup.modelSetupReconcileInternal,
-    { profileId: profile._id, resolution: 'completed' })
-  expect((await t.query(internal.modelSetup.modelSetupListInternal, {}))[0])
-    .toMatchObject({ usernameDone: true, fullNameDone: true, fullName: 'New Name' })
+  for (const kind of ['username', 'fullName']) {
+    await expect(t.mutation(internal.modelSetup.modelSetupPatchInternal, {
+      profileId: profile._id, modelId: second._id,
+      patch: { pending: { kind, date: '2026-09-27' } }, clear: [],
+    })).rejects.toThrow('Invalid model setup update')
+  }
   await t.mutation(internal.modelSetup.modelSetupPatchInternal,
     { profileId: profile._id, modelId: second._id, patch: { pending: { kind: 'avatar', date: '2026-09-27' } }, clear: [] })
   await t.mutation(internal.modelSetup.modelSetupReconcileInternal,
@@ -180,7 +185,7 @@ test('model setup validates posts and resets after a move', async () => {
   expect((await t.query(internal.modelSetup.modelSetupListInternal, {}))[0]?.postSourceIds).toHaveLength(9)
 })
 
-test.each(['post', 'avatar', 'username'] as const)('pending %s prevents model changes until resolved', async kind => {
+test.each(['post', 'avatar'] as const)('pending %s prevents model changes until resolved', async kind => {
   const t = createConvexTest()
   const first = (await seedModel(t, 'First'))!
   const second = (await seedModel(t, 'Second'))!

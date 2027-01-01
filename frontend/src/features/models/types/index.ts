@@ -3,9 +3,6 @@ export type Model = {
   name: string
   defaultOs?: 'windows' | 'macos'
   pauseNewProfiles?: boolean
-  baseFullName?: string
-  fullNameVariations?: string[]
-  usernames?: string[]
 }
 
 export type ModelContentItem = {

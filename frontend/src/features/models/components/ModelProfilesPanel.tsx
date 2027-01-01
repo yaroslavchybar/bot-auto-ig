@@ -1,6 +1,14 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useMutation } from 'convex/react'
-import { Monitor, Plus, Users } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Monitor,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Users,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../../../../../convex/_generated/api'
 import type { Id } from '../../../../../convex/_generated/dataModel'
@@ -12,54 +20,68 @@ import { apiFetch } from '@/lib/api'
 import { ProfileDetailsDialog } from '../../profiles/components/ProfileDetailsDialog'
 import { BatchCreateForm } from '../../profiles/components/BatchCreateForm'
 import { buildVncSessionPath, type DisplaySession } from '../../vnc/utils/liveSessions'
-import { useFleet, type Member, type Group } from '../hooks/useFleet'
-import { nextLabel } from '../hooks/useFleet'
+import { useFleet, type Member, type Group, nextActionLabel, nextLabel } from '../hooks/useFleet'
 import type { Model } from '../types'
 
 type Props = { now: number; model: Model; models: Model[]; group: Group; loading: boolean }
 
-export function ModelProfilesPanel(props: Props & { inline?: boolean }) {
-  const [mode, setMode] = useState<'members' | 'assign' | 'create'>('members')
+export function ModelProfilesPanel(props: Props) {
+  const [mode, setMode] = useState<'members' | 'assign' | 'create' | 'defaults'>('members')
   const close = () => setMode('members')
+  const [savingDefaults, setSavingDefaults] = useState(false)
   return (
-    <div className={props.inline ? 'p-4' : 'h-full overflow-auto p-4'}>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto text-sm font-semibold">
-          {props.inline ? 'Add profiles' : 'Profiles · ' + props.group.members.length}
-        </h2>
-        <Button
-          size="sm"
-          variant={props.inline ? 'ghost' : 'outline'}
-          onClick={() => setMode('assign')}
-        >
-          <Users /> Assign existing
-        </Button>
-        {!props.inline && (
-          <Button className="brand-button" onClick={() => setMode('create')}>
-            <Plus /> Create profiles
-          </Button>
-        )}
-      </div>
-      {props.inline ? (
-        <BatchCreateForm inline fixedModelId={props.model.id} onCreated={close} onCancel={close} />
-      ) : (
-        <ProfileTable {...props} rows={props.group.members} />
-      )}
+    <div className="flex h-full min-w-0 flex-col overflow-auto">
+      <ProfileTable
+        {...props}
+        rows={props.group.members}
+        actions={
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setMode('defaults')}>
+              <SlidersHorizontal /> Profile defaults
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setMode('assign')}>
+              <Users /> Assign existing
+            </Button>
+            <Button size="sm" onClick={() => setMode('create')}>
+              <Plus /> Create profiles
+            </Button>
+          </>
+        }
+      />
       {mode !== 'members' && (
         <Dialog
           open
           onOpenChange={(open) => {
-            if (!open) close()
+            if (!open && !savingDefaults) close()
           }}
         >
-          <DialogContent className="max-h-[90dvh] overflow-auto border-line bg-panel text-ink sm:max-w-2xl">
+          <DialogContent
+            aria-describedby={undefined}
+            hideClose={savingDefaults}
+            className={
+              mode === 'defaults'
+                ? 'sm:max-w-sm'
+                : mode === 'assign'
+                  ? 'flex max-h-[90dvh] min-w-0 flex-col overflow-auto sm:max-w-2xl'
+                  : 'max-h-[90dvh] overflow-auto sm:max-w-2xl'
+            }
+          >
             <DialogHeader>
               <DialogTitle>
-                {mode === 'create' ? 'Create profiles for ' : 'Assign profiles to '}
-                {props.model.name}
+                {mode === 'defaults'
+                  ? 'Defaults for new profiles'
+                  : (mode === 'create' ? 'Create profiles for ' : 'Assign profiles to ') +
+                    props.model.name}
               </DialogTitle>
             </DialogHeader>
-            {mode === 'create' ? (
+            {mode === 'defaults' ? (
+              <ProfileDefaults
+                model={props.model}
+                close={close}
+                saving={savingDefaults}
+                setSaving={setSavingDefaults}
+              />
+            ) : mode === 'create' ? (
               <BatchCreateForm fixedModelId={props.model.id} onCreated={close} onCancel={close} />
             ) : (
               <Available {...props} close={close} />
@@ -68,6 +90,58 @@ export function ModelProfilesPanel(props: Props & { inline?: boolean }) {
         </Dialog>
       )}
     </div>
+  )
+}
+
+function ProfileDefaults({
+  model,
+  close,
+  saving,
+  setSaving,
+}: {
+  model: Model
+  close: () => void
+  saving: boolean
+  setSaving: (saving: boolean) => void
+}) {
+  const [os, setOs] = useState(model.defaultOs ?? 'windows')
+  const [paused, setPaused] = useState(!!model.pauseNewProfiles)
+  const update = useMutation(api.models.update)
+  async function save() {
+    setSaving(true)
+    try {
+      await update({ id: model.id as Id<'models'>, defaultOs: os, pauseNewProfiles: paused })
+      close()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not save defaults')
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <fieldset disabled={saving} className="grid gap-4 text-sm">
+      <label className="flex items-center justify-between">
+        Browser OS
+        <select
+          className="rounded-lg border border-line bg-field px-3 py-2"
+          value={os}
+          onChange={(e) => setOs(e.target.value === 'macos' ? 'macos' : 'windows')}
+        >
+          <option value="windows">Windows</option>
+          <option value="macos">macOS</option>
+        </select>
+      </label>
+      <label className="flex items-center justify-between">
+        Start paused
+        <input type="checkbox" checked={paused} onChange={(e) => setPaused(e.target.checked)} />
+      </label>
+      <div className="flex justify-end gap-2 border-t border-line-soft pt-4">
+        <Button variant="ghost" onClick={close}>
+          Cancel
+        </Button>
+        <Button onClick={() => void save()}>{saving ? 'Saving…' : 'Save defaults'}</Button>
+      </div>
+    </fieldset>
   )
 }
 
@@ -91,7 +165,8 @@ function ProfileTable({
   rows,
   loading,
   assign,
-}: Props & { rows: Member[]; assign?: () => void }) {
+  actions,
+}: Props & { rows: Member[]; assign?: () => void; actions?: ReactNode }) {
   const [search, searchFor] = useState('')
   const [stage, setStage] = useState('')
   const [page, setPage] = useState(0)
@@ -102,9 +177,9 @@ function ProfileTable({
   const [confirm, setConfirm] = useState<'move' | 'remove'>()
   const manage = useMutation(api.profiles.mutations.manage)
   const navigate = useNavigate()
+  const query = search.trim().toLowerCase()
   const filtered = rows.filter(
-    (p) =>
-      (!stage || stage === p.stage) && p.name.toLowerCase().includes(search.trim().toLowerCase()),
+    (p) => (!stage || stage === p.stage) && p.name.toLowerCase().includes(query),
   )
   const index = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1))
   const visible = filtered.slice(index * pageSize, (index + 1) * pageSize)
@@ -156,48 +231,78 @@ function ProfileTable({
     }
   }
 
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          placeholder="Find a profile"
-          aria-label="Find a profile"
-          className="max-w-64 bg-field"
-          value={search}
-          onChange={(e) => {
-            searchFor(e.target.value)
-            reset()
-          }}
-        />
-        {!assign && (
-          <select
-            className="rounded-md border border-line bg-field p-2 text-sm"
-            aria-label="Filter by status"
-            value={stage}
-            onChange={(e) => {
-              setStage(e.target.value)
-              reset()
-            }}
-          >
-            <option value="">All stages</option>
-            {[
-              'Needs login',
-              'Warming up',
-              'Profile setup',
-              'Active',
-              'Paused',
-              'Needs attention',
-            ].map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
+  if (!rows.length) {
+    return (
+      <div className="m-auto flex max-w-full flex-col items-center gap-3 px-4 py-8 text-center">
+        <span className="grid size-12 place-items-center rounded-2xl border border-line-soft bg-panel text-muted-copy">
+          <Users className="size-6" />
+        </span>
+        <h2 className="text-base font-semibold">
+          {loading ? 'Loading profiles…' : assign ? 'No unassigned profiles' : 'No profiles yet'}
+        </h2>
+        {!loading && actions && (
+          <div className="flex flex-wrap items-center justify-center gap-2">{actions}</div>
         )}
-        {loading && <span className="text-xs text-muted-copy">Loading profiles…</span>}
+      </div>
+    )
+  }
+
+  return (
+    <div className={assign ? 'flex min-h-0 flex-col gap-2' : 'flex min-h-48 flex-1 flex-col'}>
+      <div
+        className={
+          assign
+            ? 'flex items-center gap-2'
+            : 'flex shrink-0 flex-wrap items-center gap-2 border-b border-line-soft px-3 py-2'
+        }
+      >
+        <div className="flex min-w-0 flex-[1_1_18rem] items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-copy" />
+            <Input
+              type="search"
+              placeholder="Find a profile"
+              aria-label="Find a profile"
+              className="h-8 pl-8 text-xs md:text-xs"
+              value={search}
+              onChange={(e) => {
+                searchFor(e.target.value)
+                reset()
+              }}
+            />
+          </div>
+          {!assign && (
+            <select
+              className="h-8 max-w-[46%] rounded-lg border border-line bg-field px-2 text-xs"
+              aria-label="Filter by status"
+              value={stage}
+              onChange={(e) => {
+                setStage(e.target.value)
+                reset()
+              }}
+            >
+              <option value="">All stages</option>
+              {[
+                'Needs login',
+                'Warming up',
+                'Avatar setup',
+                'Active',
+                'Paused',
+                'Needs attention',
+              ].map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          )}
+        </div>
+        {actions && (
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">{actions}</div>
+        )}
       </div>
       {ids.length > 0 && (
         <fieldset
           disabled={busy}
-          className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-panel-muted p-3 text-sm"
+          className="flex min-w-0 shrink-0 flex-wrap items-center gap-1.5 border-b border-line-soft bg-panel-subtle px-3 py-1.5 text-xs"
         >
           <span className="mr-auto">{ids.length} selected</span>
           {assign ? (
@@ -213,7 +318,7 @@ function ProfileTable({
               {models.length > 1 && (
                 <>
                   <select
-                    className="max-w-48 rounded-md border border-line bg-field p-2"
+                    className="h-8 max-w-48 rounded-lg border border-line bg-field px-2"
                     value={target}
                     onChange={(e) => {
                       setTarget(e.target.value)
@@ -262,11 +367,18 @@ function ProfileTable({
           )}
         </fieldset>
       )}
-      <div className="overflow-auto rounded-xl border border-line-soft bg-panel">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-panel-muted text-xs text-muted-copy">
+      <div
+        key={index}
+        className={
+          assign
+            ? 'min-h-24 overflow-auto rounded-xl border border-line-soft'
+            : 'min-h-24 flex-1 overflow-auto'
+        }
+      >
+        <table className="w-full text-left text-[13px] whitespace-nowrap [&_input]:align-middle [&_td]:px-3 [&_td]:py-1.5 [&_th]:px-3 [&_th]:py-2 [&_th]:font-medium">
+          <thead className="sticky top-0 z-10 bg-table-header text-xs text-muted-copy">
             <tr>
-              <th className="w-10 p-3">
+              <th className="w-9">
                 <input
                   type="checkbox"
                   aria-label="Select this page"
@@ -278,21 +390,34 @@ function ProfileTable({
                   }}
                 />
               </th>
-              <th className="p-3">Profile</th>
-              <th className="p-3">Stage</th>
+              <th>
+                Profile{' '}
+                <span className="ml-1 rounded-md bg-panel-muted px-1.5 py-0.5 text-[11px] tabular-nums">
+                  {loading ? '…' : filtered.length}
+                </span>
+              </th>
+              <th>Stage</th>
               {!assign && (
                 <>
-                  <th className="p-3">Posts</th>
-                  <th className="p-3">Next session</th>
-                  <th className="p-3 text-right">Browser</th>
+                  <th>Posts</th>
+                  <th className="hidden lg:table-cell">Next action · Kyiv</th>
+                  <th>Next session</th>
+                  <th className="text-right">Browser</th>
                 </>
               )}
             </tr>
           </thead>
           <tbody>
             {visible.map((p) => (
-              <tr key={p.id} className="border-t border-line-soft hover:bg-panel-hover">
-                <td className="p-3">
+              <tr
+                key={p.id}
+                className={
+                  selected.has(p.id)
+                    ? 'border-b border-line-soft bg-panel-selected'
+                    : 'border-b border-line-soft hover:bg-panel-subtle'
+                }
+              >
+                <td>
                   <input
                     type="checkbox"
                     checked={selected.has(p.id)}
@@ -307,8 +432,12 @@ function ProfileTable({
                     }}
                   />
                 </td>
-                <td className="p-3">
-                  <button className="font-medium hover:underline" onClick={() => show(p)}>
+                <td>
+                  <button
+                    className="block max-w-52 truncate font-medium hover:underline"
+                    title={p.name}
+                    onClick={() => show(p)}
+                  >
                     {p.name}
                   </button>
                   {!p.hasAccount && (
@@ -317,8 +446,22 @@ function ProfileTable({
                     </Link>
                   )}
                 </td>
-                <td className="p-3">
-                  {assign ? (p.loggedIn ? 'Logged in' : 'Needs login') : p.stage}
+                <td>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className={
+                        'size-1.5 rounded-full ' +
+                        (p.issue || (!p.loggedIn && !p.paused)
+                          ? 'bg-status-warning'
+                          : p.paused
+                            ? 'bg-muted-copy'
+                            : p.stage === 'Warming up'
+                              ? 'bg-status-info'
+                              : 'bg-status-success')
+                      }
+                    />
+                    {assign ? (p.loggedIn ? 'Logged in' : 'Needs login') : p.stage}
+                  </span>
                   {p.issue && (
                     <div className="max-w-52 truncate text-xs text-status-warning" title={p.issue}>
                       {p.issue}
@@ -330,15 +473,17 @@ function ProfileTable({
                 </td>
                 {!assign && (
                   <>
-                    <td className="p-3 tabular-nums">
+                    <td className="tabular-nums">
                       {p.posts} / {p.postTarget ?? '—'}
                     </td>
-                    <td className="p-3 text-muted-copy">{nextLabel(p, now)}</td>
-                    <td className="p-3">
+                    <td className="hidden text-muted-copy lg:table-cell">{nextActionLabel(p)}</td>
+                    <td className="text-muted-copy">{nextLabel(p, now)}</td>
+                    <td>
                       <div className="flex justify-end gap-1">
                         <Button
                           size="sm"
                           variant="outline"
+                          className="h-7"
                           disabled={busy || p.changing || p.status === 'starting'}
                           onClick={() => browser(p)}
                         >
@@ -350,6 +495,7 @@ function ProfileTable({
                             size="sm"
                             variant="ghost"
                             disabled={busy}
+                            className="h-7"
                             onClick={() => browser(p, true)}
                           >
                             Stop
@@ -364,32 +510,55 @@ function ProfileTable({
           </tbody>
         </table>
         {!visible.length && (
-          <p className="p-8 text-center text-sm text-subtle-copy">
-            {loading ? 'Loading…' : 'No matching profiles.'}
-          </p>
+          <div className="flex items-center justify-center gap-3 p-6 text-sm text-muted-copy">
+            {loading ? 'Loading profiles…' : 'No matching profiles'}
+            {!loading && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  searchFor('')
+                  setStage('')
+                  reset()
+                }}
+              >
+                Clear filters
+              </Button>
+            )}
+          </div>
         )}
       </div>
-      <div className="flex items-center justify-end gap-3 text-xs text-muted-copy">
-        <span>
-          {filtered.length} profiles · Page {index + 1}
-        </span>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!index || busy}
-          onClick={() => reset(index - 1)}
+      {filtered.length > pageSize && (
+        <nav
+          aria-label="Profile pages"
+          className="flex shrink-0 items-center gap-2 border-t border-line-soft px-3 py-1.5 text-xs text-muted-copy tabular-nums"
         >
-          Previous
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={(index + 1) * pageSize >= filtered.length || busy}
-          onClick={() => reset(index + 1)}
-        >
-          Next
-        </Button>
-      </div>
+          <span className="mr-auto">
+            {index * pageSize + 1}–{index * pageSize + visible.length} of {filtered.length}
+          </span>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="Previous page"
+            disabled={!index || busy}
+            onClick={() => reset(index - 1)}
+          >
+            <ChevronLeft />
+          </Button>
+          <span>
+            {index + 1} / {Math.ceil(filtered.length / pageSize)}
+          </span>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="Next page"
+            disabled={(index + 1) * pageSize >= filtered.length || busy}
+            onClick={() => reset(index + 1)}
+          >
+            <ChevronRight />
+          </Button>
+        </nav>
+      )}
       {details && <ProfileDetailsDialog profile={details} onClose={() => show(undefined)} />}
     </div>
   )
