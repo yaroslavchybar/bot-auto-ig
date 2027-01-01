@@ -25,7 +25,6 @@ export type ProfileListRow = Pick<
   | 'inUse'
   | 'pendingRenameFrom'
   | 'igLoggedIn'
-  | 'outreachReady'
   | 'paused'
   | 'unreadChatCount'
   | 'unreadChatsCheckedAt'
@@ -52,7 +51,6 @@ export const listBatchInternal = internalQuery({
           inUse,
           pendingRenameFrom,
           igLoggedIn,
-          outreachReady,
           paused,
           unreadChatCount,
           unreadChatsCheckedAt,
@@ -67,7 +65,6 @@ export const listBatchInternal = internalQuery({
           inUse,
           pendingRenameFrom,
           igLoggedIn,
-          outreachReady,
           paused,
           unreadChatCount,
           unreadChatsCheckedAt,

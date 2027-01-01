@@ -30,12 +30,7 @@ fn services(api: Arc<Api>, root: &std::path::Path) -> Arc<Native> {
             content.clone(),
             subscriptions.clone(),
         ),
-        coordination: Coordination::new(
-            api.clone(),
-            subscriptions.clone(),
-            processes.clone(),
-            crate::scraper::Scraper::start(api.clone()).unwrap(),
-        ),
+        coordination: Coordination::new(api.clone(), subscriptions.clone(), processes.clone()),
         api: api.clone(),
         content,
         processes,

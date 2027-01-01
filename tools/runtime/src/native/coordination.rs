@@ -3,10 +3,7 @@ use super::{
     subscriptions::{self, Subscriptions},
     Failure, Result,
 };
-use crate::{
-    api::{self, Api},
-    scraper,
-};
+use crate::api::{self, Api};
 use futures_util::StreamExt;
 use serde_json::{json, Value};
 use std::{
@@ -28,7 +25,6 @@ pub struct Coordination {
     api: Arc<Api>,
     subscriptions: Arc<Subscriptions>,
     processes: Arc<Processes>,
-    scraper: Arc<scraper::Scraper>,
     started: AtomicBool,
     tasks: Mutex<Vec<tokio::task::JoinHandle<()>>>,
     stop: watch::Sender<bool>,
@@ -38,14 +34,12 @@ impl Coordination {
         api: Arc<Api>,
         subscriptions: Arc<Subscriptions>,
         processes: Arc<Processes>,
-        scraper: Arc<scraper::Scraper>,
     ) -> Arc<Self> {
         let (stop, _) = watch::channel(false);
         Arc::new(Self {
             api,
             subscriptions,
             processes,
-            scraper,
             started: AtomicBool::new(false),
             tasks: Default::default(),
             stop,
@@ -62,35 +56,21 @@ impl Coordination {
         if *self.stop.borrow() {
             return;
         }
-        for kind in ["scraper", "routines"] {
-            let state = self.clone();
-            let mut stop = self.stop.subscribe();
-            tasks.push(tokio::spawn(async move {
-                loop {
-                    let task = async { match kind { "scraper" => state.scraper().await, _ => state.routines().await } };
-                    tokio::select! { _ = stop.changed() => break, result = task => { if let Err(error) = result { ig_service_common::service_error("coordination.subscription_failed", &error.message); } } }
-                    tokio::select! { _ = stop.changed() => break, _ = tokio::time::sleep(Duration::from_secs(3)) => {} }
-                }
-            }));
-        }
+        let state = self.clone();
+        let mut stop = self.stop.subscribe();
+        tasks.push(tokio::spawn(async move {
+            loop {
+                let task = state.routines();
+                tokio::select! { _ = stop.changed() => break, result = task => { if let Err(error) = result { ig_service_common::service_error("coordination.subscription_failed", &error.message); } } }
+                tokio::select! { _ = stop.changed() => break, _ = tokio::time::sleep(Duration::from_secs(3)) => {} }
+            }
+        }));
     }
     pub async fn shutdown(&self) {
         self.stop.send_replace(true);
         for task in self.tasks.lock().await.drain(..) {
             let _ = task.await;
         }
-    }
-    async fn scraper(&self) -> Result<()> {
-        let mut subscription = self
-            .subscriptions
-            .subscribe("scraper:work", json!({}))
-            .await?;
-        while let Some(update) = subscription.next().await {
-            let value =
-                subscriptions::value(update).unwrap_or(json!({"taskAt": null, "taskKey": null}));
-            self.scraper.update(value).await?;
-        }
-        Err(Failure::unavailable("Scraper subscription ended"))
     }
     async fn routines(&self) -> Result<()> {
         let mut subscription = self
@@ -115,7 +95,7 @@ impl Coordination {
                 update = subscription.next() => {
                     let Some(update) = update else { return Err(Failure::unavailable("Routine subscription ended")); };
                     let value = match subscriptions::value(update) { Ok(value) => value, Err(error) => { ig_service_common::service_error("routine.subscription_failed", &error.message); continue; } };
-                    let rows: HashMap<String, Value> = value.as_array().into_iter().flatten().filter(|v| v["hasRoutine"] == true && v["isActive"] == true).take(1000).map(|v| (crate::instagram::string(&v["_id"]), v.clone())).collect();
+                    let rows: HashMap<String, Value> = value.as_array().into_iter().flatten().filter(|v| v["hasRoutine"] == true && v["isActive"] == true).take(1000).map(|v| (super::profiles::text(v, "_id").to_owned(), v.clone())).collect();
                     let removed: Vec<_> = watchers.keys().filter(|id| !rows.contains_key(*id)).cloned().collect();
                     for id in removed {
                         watchers.remove(&id);
@@ -252,7 +232,7 @@ impl Coordination {
                     complete = true;
                     break;
                 }
-                let next = crate::instagram::string(&page["nextCursor"]);
+                let next = super::profiles::text(&page, "nextCursor").to_owned();
                 if next.is_empty() || !cursors.insert(next.clone()) {
                     return Err(Failure::unavailable(
                         "Runtime pagination cursor is missing or repeated",
@@ -352,7 +332,7 @@ fn keyed(rows: &Value, field: &str) -> HashMap<String, Value> {
     rows.as_array()
         .into_iter()
         .flatten()
-        .map(|r| (crate::instagram::string(&r[field]), r.clone()))
+        .map(|r| (super::profiles::text(r, field).to_owned(), r.clone()))
         .collect()
 }
 fn due_at(snapshot: &Value, now: u64) -> Option<u64> {
@@ -404,7 +384,7 @@ fn due_at(snapshot: &Value, now: u64) -> Option<u64> {
                 continue;
             }
         }
-        let id = crate::instagram::string(&profile["id"]);
+        let id = super::profiles::text(profile, "id").to_owned();
         let empty = Value::Null;
         let state = progress.get(&id).unwrap_or(&empty);
         let warmup = warmups.get(&id).unwrap_or(&empty);

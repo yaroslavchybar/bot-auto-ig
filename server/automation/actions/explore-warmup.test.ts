@@ -16,9 +16,8 @@ for (const [day, interests, home, reels, expected] of [
   const end = Date.now() + 60_000
   const deps: NonNullable<Parameters<typeof runExploreWarmup>[6]> = {
     now: Date.now, random: min => min,
-    terms: async topics => { assert.deepEqual(topics, ['Fishing']); return ['fishing'] },
     posts: async (_page, query, _budget, _seen, session, _log, engage, _matcher, topics) => {
-      assert.equal(query, 'fishing'); assert.equal(session.end, end)
+      assert.equal(query, 'Fishing'); assert.equal(session.end, end)
       assert.equal(engage, day >= 2); assert.deepEqual(topics, ['Fishing']); calls++
     },
   }
@@ -44,7 +43,7 @@ test('Explore still propagates checkpoints and lost browser connections', async 
   for (const error of [new Error('Instagram checkpoint needs attention'), new Error('Browser disconnected')])
     await assert.rejects(runExploreWarmup({} as Page, Date.now() + 60_000, { warmup_topics: ['Fishing'] },
       new WarmupActivityBudget({ likes: 2, profiles: 2, reels: 0, stories: 0 }), () => {}, () => false,
-      { now: Date.now, random: min => min, terms: async () => ['fishing'], posts: async () => { throw error } }), error)
+      { now: Date.now, random: min => min, posts: async () => { throw error } }), error)
 })
 
 test('topic results scroll the grid between opened posts without direct URL navigation', async () => {
@@ -92,7 +91,6 @@ test('topic results scroll the grid between opened posts without direct URL navi
       }, ['Fitness training, excluding competitions'], {
         search: async (_page, topic) => { assert.equal(topic, 'fitness'); return true },
         scroll: async () => { scrolls++ },
-        grid: async (_page, tiles) => tiles.map(tile => tile.href),
       }), SessionEnded)
   } finally { Date.now = originalNow }
   assert.ok(scrolls >= 1)
@@ -140,7 +138,6 @@ test('completed playback is recorded before optional comment reading expires', a
   try {
     await assert.rejects(watchTopicPosts(page, 'fitness', budget, new Set(), session, () => {}, true, async () => true, ['fitness'], {
       search: async () => true, scroll: async () => { throw new Error('No scrolling after final view') },
-      grid: async (_page, tiles) => tiles.map(tile => tile.href),
     }), SessionEnded)
     assert.equal(budget.browsed, 1)
     assert.equal(budget.used.reels, 1)
@@ -149,7 +146,7 @@ test('completed playback is recorded before optional comment reading expires', a
   } finally { Date.now = originalNow; Math.random = originalRandom }
 })
 
-for (const gridMatch of [false, true]) test(`Explore requires both grid and opened-post evidence before engagement (grid match=${gridMatch})`, async () => {
+test('Explore skips engagement when the opened post is off topic', async () => {
   const originalNow = Date.now
   let now = originalNow(), clicks = 0, decisions = 0, url = 'https://www.instagram.com/explore/'
   Date.now = () => now
@@ -179,12 +176,11 @@ for (const gridMatch of [false, true]) test(`Explore requires both grid and open
   const budget = new WarmupActivityBudget({ likes: 2, profiles: 2, reels: 20, stories: 0 })
   try {
     await assert.rejects(watchTopicPosts(page, 'fishing', budget, new Set(), session, () => {}, true, async () => { decisions++; return false }, ['Fishing'], {
-        search: async () => true, grid: async () => gridMatch ? ['/p/one/'] : [],
-        skip: async () => { assert.equal(gridMatch, false); now = session.end; session.check() },
+      search: async () => true,
         scroll: async () => { now = session.end; session.check() },
       }), SessionEnded)
-    assert.equal(clicks, gridMatch ? 1 : 0)
-    assert.equal(decisions, gridMatch ? 1 : 0)
+    assert.equal(clicks, 1)
+    assert.equal(decisions, 1)
     assert.equal(budget.browsed, 0)
     assert.equal(budget.used.likes, 0)
   } finally { Date.now = originalNow }

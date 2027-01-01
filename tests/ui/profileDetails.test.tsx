@@ -31,12 +31,8 @@ const details: NonNullable<FunctionReturnType<typeof api.routines.profileDetails
   name: 'Example',
   paused: false,
   issue: 'Delivery needs review',
-  stage: 'Outreach',
+  stage: 'Maintenance',
   activeDays: 22,
-  used: 2,
-  allowance: 10,
-  sent: 1,
-  followed: 1,
   budgetExhausted: false,
   dailyBudget: null,
   nextRunAt: 0,
@@ -77,7 +73,7 @@ test('profile details retain pause, resume, issue resolution, and setup review c
   await view.render(<ProfileDetailsDialog profile={profile} onClose={() => {}} />)
   const dialog = document.querySelector('[role="dialog"]')!
   expect(dialog.textContent).toContain('Model A')
-  expect(dialog.textContent).toContain('Outreach 2/10')
+  expect(dialog.textContent).toContain('Needs attention')
   expect(dialog.textContent).toContain('Delivery needs review')
   expect(dialog.textContent).toContain('Check the post')
   await act(async () => button('Pause profile').click())

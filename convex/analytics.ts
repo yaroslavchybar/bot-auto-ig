@@ -1,7 +1,6 @@
 import { v } from 'convex/values'
-import { query, type QueryCtx } from './_generated/server'
+import { query } from './_generated/server'
 import { addActivity, emptyActivity } from './analyticsActivity'
-import { outreachSummary } from './outreachAnalytics'
 
 const periodValidator = v.union(
   v.literal('today'),
@@ -9,15 +8,6 @@ const periodValidator = v.union(
   v.literal('30days'),
   v.literal('all'),
 )
-
-async function accountsForAnalytics(ctx: QueryCtx) {
-  const profileRows = await ctx.db.query('scraperProfiles').take(1001)
-  if (profileRows.length > 1000)
-    throw new Error(
-      'Analytics snapshot is too large. Narrower reporting is needed for this workspace.',
-    )
-  return profileRows.filter((row) => row.status !== 'deleting')
-}
 
 export const overview = query({
   args: { date: v.string(), period: v.optional(periodValidator) },
@@ -29,11 +19,7 @@ export const overview = query({
       new Date(timestamp).toISOString().slice(0, 10) !== date
     )
       throw new Error('Invalid UTC date')
-    const accounts = await accountsForAnalytics(ctx)
-    const [leadStats, history] = await Promise.all([
-      ctx.db.query('leadStats').unique(),
-      ctx.db.query('analyticsHistory').unique(),
-    ])
+    const history = await ctx.db.query('analyticsHistory').unique()
     const days = period === 'all' ? null : period === '7days' ? 7 : period === '30days' ? 30 : 1
     const start = days === null ? undefined : new Date(timestamp - (days - 1) * 86_400_000).toISOString().slice(0, 10)
     let counts = history?.totals ?? emptyActivity()
@@ -47,11 +33,8 @@ export const overview = query({
     return {
       period,
       historySince: history ? new Date(history.startedAt).toISOString().slice(0, 10) : null,
-      outreach: await outreachSummary(ctx, start, date, accounts),
-      leads: leadStats?.backfillComplete ? leadStats.counts : null,
       totals: {
         follows: counts.follows,
-        dms: counts.dms,
         warmupMinutes: counts.warmupMinutes,
       },
     }

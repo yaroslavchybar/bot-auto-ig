@@ -1,12 +1,10 @@
 import { internal } from '../_generated/api'
-import { patchProfile } from '../workerMetadata'
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import { mutation } from "../_generated/server";
 import { DomainError } from '../errors';
 import { proxyKey, resolveMaxProfiles } from '../proxies';
 import { setProfilePaused } from '../profilePause'
-import { cleanupProfileReferences } from './cleanup'
 
 export const setPaused = mutation({
   args: { profileId: v.id('profiles'), paused: v.boolean() },
@@ -33,7 +31,7 @@ export const setIgState = mutation({
   handler: async (ctx, { profileId, igLoggedIn }) => {
     const profile = await ctx.db.get(profileId)
     if (!profile || profile.status === 'deleting') throw new Error('Profile unavailable')
-    if (profile.igLoggedIn !== igLoggedIn) await patchProfile(ctx, profileId, { igLoggedIn })
+    if (profile.igLoggedIn !== igLoggedIn) await ctx.db.patch(profileId, { igLoggedIn })
     if (!igLoggedIn || !profile.igAccountId) return
     const account = await ctx.db.get(profile.igAccountId)
     if (account?.profileId === profileId && account.status === 'assigned') {
@@ -54,7 +52,7 @@ export const beginDeleteInternal = internalMutation({
       .withIndex('by_name', (q) => q.eq('name', name))
       .first()
     if (!profile) return null
-    await patchProfile(ctx, profile._id, { status: 'deleting' })
+    await ctx.db.patch(profile._id, { status: 'deleting' })
     return { ...profile, status: 'deleting' }
   },
 })
@@ -65,7 +63,7 @@ export const finishRenameInternal = internalMutation({
 		const profile = await ctx.db.get(profileId);
 		if (!profile) return;
 		if (profile.status === 'deleting') throw new DomainError('CONFLICT', 'Profile is being deleted');
-		await patchProfile(ctx, profileId, { pendingRenameFrom: undefined });
+		await ctx.db.patch(profileId, { pendingRenameFrom: undefined });
 	},
 });
 import { saveCookies, createProfileRow, insertProfileRow, updateProfileByNameRow, removeProfileByIdRow, syncProfileStatusRow, bulkAddProfilesToModelRow, bulkRemoveProfilesFromModelRow } from "./helpers";
@@ -164,14 +162,6 @@ export const removeByIdInternal = internalMutation({
 	},
 });
 
-export const cleanupDeletedProfileReferencesInternal = internalMutation({
-  args: { profileId: v.id('profiles') },
-  handler: async (ctx, { profileId }): Promise<void> => {
-    if (await ctx.db.get(profileId)) throw new Error('Profile still exists')
-    await cleanupProfileReferences(ctx, profileId)
-  },
-})
-
 export const syncStatusInternal = internalMutation({
 	args: { name: v.string(), status: v.string(), inUse: v.optional(v.boolean()), browserSessionId: v.optional(v.string()),
 		profileId: v.optional(v.id('profiles')), previousBrowserSessionRevision: v.optional(v.number()) },
@@ -206,8 +196,8 @@ export const migrateRuntime = internalMutation({
     })
     for (const row of batch.page) {
       if (row.cookiesJson === undefined && row.instagramSessionId === undefined) continue
-      const hasInstagramSession = await saveCookies(ctx, row._id, row.cookiesJson, row.instagramSessionId)
-      await patchProfile(ctx, row._id, { hasInstagramSession, cookiesJson: undefined, instagramSessionId: undefined })
+      if (row.cookiesJson) await saveCookies(ctx, row._id, row.cookiesJson)
+      await ctx.db.patch(row._id, { cookiesJson: undefined, instagramSessionId: undefined })
     }
     const progress = { name, cursor: batch.continueCursor, done: batch.isDone }
     if (state) await ctx.db.patch(state._id, progress)

@@ -8,7 +8,6 @@ import { BrowseSession, SessionEnded } from './session.js'
 import { quickScroll, revealForClick, smoothScroll } from './scroll.js'
 import { clickVisible } from './mouse.js'
 import { viewContent, viewVideo } from './viewing.js'
-import { openDMs } from './inbox.js'
 import { openReels } from './reels.js'
 import { backToFeed } from './navigation.js'
 import { openAuthorProfile, openOwnProfile } from './profiles.js'
@@ -107,7 +106,6 @@ test('one deadline caps waits and prevents actions after expiry', async () => {
   assert.throws(() => session.timeout(5_000), SessionEnded)
   const page = {} as Page
   await assert.rejects(smoothScroll(page, 500, session), SessionEnded)
-  await assert.rejects(openDMs(page, () => {}, session), SessionEnded)
   await assert.rejects(openReels(page, () => {}, session), SessionEnded)
   await assert.rejects(openOwnProfile(page, () => {}, session), SessionEnded)
   await assert.rejects(backToFeed(page, () => {}, session), SessionEnded)

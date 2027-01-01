@@ -8,10 +8,9 @@ import logger, { logOperation, addLogContext } from './shared/logger.js'
 import { automationsReconcileInterrupted } from './shared/convexClient.js'
 import { startRuntime, stopRuntime, runtimeRequest } from './shared/runtime.js'
 import { createWorkerServer } from './worker/server.js'
-import { interestCommands } from './automation/interests.js'
 
 captureConsole()
-const server = createWorkerServer(interestCommands())
+const server = createWorkerServer()
 const PORT = process.env.WORKER_PORT || 3005
 
 const STARTUP_RETRY_ATTEMPTS = 10
@@ -36,10 +35,6 @@ async function retryStartup<T>(step: () => Promise<T>, label: string): Promise<T
 
 async function startServer(): Promise<void> {
   return logOperation('server.startup', { port: PORT }, async () => {
-    if (process.env.WORKER_ROLE === 'commands') {
-      await listen()
-      return
-    }
     registerShutdownHandlers({ httpServer: server })
 
     await startRuntime()

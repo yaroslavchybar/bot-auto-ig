@@ -34,7 +34,6 @@ test('a replaced browser cannot clear runtime status or overwrite its successor 
     status: 'running',
     inUse: true,
     browserSessionId: 'new-owner',
-    instagramSessionId: 'new-cookie',
   })
   await expect(
     t.mutation(internal.profiles.mutations.updateByNameInternal, {
@@ -48,7 +47,6 @@ test('a replaced browser cannot clear runtime status or overwrite its successor 
   expect(await t.query(internal.profiles.queries.getByIdInternal, { profileId: id })).toMatchObject({
     status: 'idle',
     inUse: false,
-    instagramSessionId: 'new-cookie',
   })
 })
 

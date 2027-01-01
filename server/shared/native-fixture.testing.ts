@@ -5,7 +5,7 @@ import path from 'node:path'
 
 export async function nativeFixture(env: Record<string, string> = {}) {
   const root = await fs.mkdtemp(path.join(tmpdir(), 'ig-native-fixture-'))
-  const binary = path.resolve(
+  const binary = process.env.RUNTIME_BINARY || path.resolve(
     'target/debug/ig-runtime' + (process.platform === 'win32' ? '.exe' : ''),
   )
   const proc = spawn(binary, ['helper'], {

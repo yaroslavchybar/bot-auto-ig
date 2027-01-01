@@ -5,7 +5,6 @@ export type ProfileRecord = {
   igAccountId?: string
   name: string
   igLoggedIn?: boolean
-  outreachReady?: boolean
   unreadChatCount?: number
   unreadChatsCheckedAt?: number
   createdAt?: number
@@ -16,7 +15,6 @@ export type ProfileRecord = {
   fingerprintOs?: string
   fingerprintSeed?: number
   cookiesJson?: string
-  instagramSessionId?: string
   modelId?: string
   lastOpenedAt?: number
 }
@@ -28,7 +26,6 @@ export type WebSocketEventType =
   | 'error'
   | 'session_started'
   | 'profile_started'
-  | 'session_decision'
   | 'profile_completed'
   | 'model_setup_after_session'
   | 'session_ended'
@@ -38,7 +35,6 @@ export type WebSocketEventType =
 
 type EventFields = {
   displayId?: string
-  decision?: import('./sessionDecision.js').SessionDecision | null
   dueAt?: number
   automationId?: string
   id?: string

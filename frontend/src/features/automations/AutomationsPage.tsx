@@ -92,7 +92,7 @@ export function AutomationsPage() {
         <ConfirmDeleteDialog
           open={Boolean(deleteTarget)}
           title="Delete Automation?"
-          entityLabel="Profile progress and lead history will remain"
+          entityLabel="Profile progress will remain"
           itemName={deleteTarget.name}
           confirmLabel="Delete Automation"
           saving={saving}

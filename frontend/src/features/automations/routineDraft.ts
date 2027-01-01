@@ -10,16 +10,16 @@ export function routineDraft(saved?: RoutinePolicy): RoutinePolicy {
   const initial = saved ?? defaultRoutine
   const { warmup_topics, ...activity } = initial.activity
   return {
-    ...initial,
-    followingEnabled: initial.followingEnabled ?? true,
-    notificationDmsEnabled: initial.notificationDmsEnabled ?? true,
+    headless: initial.headless,
+    warmupMinPosts: initial.warmupMinPosts,
+    warmupMaxPosts: initial.warmupMaxPosts,
     activity: Object.fromEntries(
       Object.entries(activity).filter(([key]) => isBrowsingSetting(key)),
     ),
     interests:
-      initial.interests ??
+      initial.interests?.map(({ label }) => ({ label })) ??
       (typeof warmup_topics === 'string' && warmup_topics.trim()
-        ? [{ label: warmup_topics.trim().slice(0, 300), description: warmup_topics.trim() }]
+        ? [{ label: warmup_topics.trim().slice(0, 300) }]
         : []),
   }
 }

@@ -5,12 +5,12 @@ mod tests;
 pub mod worker;
 
 use axum::{
-    body::{to_bytes, Body},
-    extract::{ConnectInfo, Path, Request, State},
+    body::Body,
+    extract::{ConnectInfo, Request, State},
     http::{header, HeaderValue, Method, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, on, MethodFilter},
+    routing::get,
     Json, Router,
 };
 use futures_util::StreamExt;
@@ -22,7 +22,6 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::sync::Semaphore;
-use tower_http::limit::RequestBodyLimitLayer;
 
 pub fn env(name: &str, fallback: &str) -> String {
     std::env::var(name)
@@ -52,7 +51,7 @@ pub struct Api {
     pub auth: Arc<auth::Auth>,
     pub client: reqwest::Client,
     pub worker_url: String,
-    pub commands: Option<worker::Commands>,
+    pub bootstrap_ready: Option<std::sync::atomic::AtomicBool>,
     pub key: String,
     pub convex_url: String,
     slots: Arc<Semaphore>,
@@ -76,7 +75,7 @@ impl Api {
             events: tokio::sync::broadcast::channel(256).0,
             auth: Arc::new(auth::Auth::from_env(client.clone())),
             client,
-            commands: None,
+            bootstrap_ready: None,
             worker_url: format!("http://127.0.0.1:{}", env("WORKER_PORT", "3005")),
             key: env("INTERNAL_API_KEY", ""),
             convex_url: cloud.replace(".convex.cloud", ".convex.site"),
@@ -174,21 +173,9 @@ impl Api {
 
 pub fn router(state: Arc<Api>) -> Router {
     crate::native::http::router()
-        .route(
-            "/api/automations/interests/rewrite",
-            axum::routing::post(rewrite).layer(RequestBodyLimitLayer::new(4096)),
-        )
-        .route(
-            "/api/automations/interests/rewrite/",
-            axum::routing::post(rewrite).layer(RequestBodyLimitLayer::new(4096)),
-        )
         .with_state(state.clone())
         .merge(auth::router(state.auth.clone()))
         .route("/api/health", get(health).with_state(state.clone()))
-        .route(
-            "/api/lead-lists/{operation}",
-            on(MethodFilter::POST, lead_list).with_state(state.clone()),
-        )
         .route("/ws", get(events::upgrade).with_state(state.clone()))
         .layer(axum::extract::DefaultBodyLimit::max(1024 * 1024))
         .layer(middleware::from_fn_with_state(state, policy))
@@ -332,8 +319,8 @@ async fn policy(State(state): State<Arc<Api>>, request: Request, next: Next) -> 
 }
 
 async fn health(State(state): State<Arc<Api>>) -> Response {
-    let ready = if let Some(commands) = &state.commands {
-        commands.ready()
+    let ready = if let Some(ready) = &state.bootstrap_ready {
+        ready.load(std::sync::atomic::Ordering::Acquire)
     } else {
         state
             .client
@@ -352,114 +339,6 @@ async fn health(State(state): State<Arc<Api>>) -> Response {
         );
     }
     Json(json!({ "status": "ok", "timestamp": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true) })).into_response()
-}
-
-async fn lead_list(
-    State(state): State<Arc<Api>>,
-    Path(operation): Path<String>,
-    Json(body): Json<Value>,
-) -> Response {
-    if !["rename", "delete"].contains(&operation.as_str()) {
-        return StatusCode::NOT_FOUND.into_response();
-    }
-    if body["listId"].as_str().is_none_or(str::is_empty)
-        || operation == "rename"
-            && body["name"]
-                .as_str()
-                .is_none_or(|value| value.trim().is_empty())
-    {
-        return error(
-            StatusCode::BAD_REQUEST,
-            "VALIDATION_ERROR",
-            if operation == "rename" {
-                "List ID and name are required"
-            } else {
-                "List ID is required"
-            },
-        );
-    }
-    match state
-        .convex(
-            Method::POST,
-            &format!("/api/lead-lists/{operation}"),
-            Some(&body),
-        )
-        .await
-    {
-        Ok(value) => Json(value).into_response(),
-        Err(message) => error(StatusCode::BAD_GATEWAY, "EXTERNAL_SERVICE_ERROR", message),
-    }
-}
-
-async fn rewrite(State(state): State<Arc<Api>>, request: Request) -> Response {
-    proxy_interest(state, request, 4096).await
-}
-
-async fn proxy_interest(state: Arc<Api>, request: Request, max_body: usize) -> Response {
-    let request_id = request
-        .headers()
-        .get("x-request-id")
-        .cloned()
-        .unwrap_or_else(|| HeaderValue::from_str(&Uuid::new_v4().to_string()).unwrap());
-    let body = match to_bytes(request.into_body(), max_body).await {
-        Ok(bytes) if bytes.is_empty() || serde_json::from_slice::<Value>(&bytes).is_ok() => bytes,
-        Ok(_) => {
-            return error(
-                StatusCode::BAD_REQUEST,
-                "VALIDATION_ERROR",
-                "Invalid JSON body",
-            )
-        }
-        Err(_) => {
-            return error(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "PAYLOAD_TOO_LARGE",
-                "Request body too large",
-            )
-        }
-    };
-    let Ok(_lease) = state.command_lease().await else {
-        return error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "WORKER_UNAVAILABLE",
-            "Command worker unavailable",
-        );
-    };
-    let upstream = match state
-        .client
-        .post(format!(
-            "{}/commands/interests.post.rewrite",
-            state.worker_url
-        ))
-        .bearer_auth(&state.key)
-        .header("x-request-id", request_id)
-        .header(header::CONTENT_TYPE, "application/json")
-        .timeout(Duration::from_secs(30 * 60))
-        .body(body)
-        .send()
-        .await
-    {
-        Ok(response) => response,
-        Err(_) => {
-            return error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "WORKER_UNAVAILABLE",
-                "Browser worker unavailable",
-            )
-        }
-    };
-    let status = upstream.status();
-    let retry_after = upstream.headers().get(header::RETRY_AFTER).cloned();
-    match bounded_json(upstream, 1024 * 1024).await {
-        Ok(value) => {
-            let mut response = (status, Json(value)).into_response();
-            if let Some(value) = retry_after {
-                response.headers_mut().insert(header::RETRY_AFTER, value);
-            }
-            response
-        }
-        Err(message) => error(StatusCode::BAD_GATEWAY, "EXTERNAL_SERVICE_ERROR", message),
-    }
 }
 
 pub async fn bounded_json(
@@ -508,5 +387,3 @@ pub async fn bounded_json(
         parse(&bytes)
     }
 }
-
-use uuid::Uuid;

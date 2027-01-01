@@ -3,7 +3,7 @@ import { api, internal } from '../../convex/_generated/api'
 import { defaultRoutine } from '../../convex/routinePolicy'
 import { createConvexTest, seedAutomation, seedProfile } from './helpers'
 
-test('startup drains interrupted warmups without scanning leads', async () => {
+test('startup drains interrupted warmups', async () => {
   const t = createConvexTest()
   await seedAutomation(t, { status: 'running' })
   const profile = (await seedProfile(t))!
@@ -101,7 +101,7 @@ test('restart charges reserved time once without shortening an existing cooldown
     })
     const progress = await ctx.db.insert('accountProgress', {
       profileId: profile._id,  activeDays: 1,
-      outreachUsedToday: 10, outreachAllowanceToday: 10, nextRunAt, updatedAt: 1,
+      nextRunAt, updatedAt: 1,
     })
     return { warmup, progress }
   })

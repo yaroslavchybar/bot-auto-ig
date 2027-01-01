@@ -3,7 +3,7 @@ import { api } from '../_generated/api'
 import { defaultRoutine, dayKey } from '../routinePolicy'
 import { createConvexTest, seedModel, seedProfile } from '../../tests/convex/helpers'
 
-test('profile details expose the same outreach state with setup and assignment information', async () => {
+test('profile details include the current schedule, setup and assignment', async () => {
   const t = createConvexTest()
   const model = (await seedModel(t, 'Example model'))!
   const profile = (await seedProfile(t))!
@@ -11,11 +11,9 @@ test('profile details expose the same outreach state with setup and assignment i
     await ctx.db.patch(profile._id, {
       modelId: model._id,
       igLoggedIn: true,
-      outreachReady: true,
       cookiesJson: 'private-cookies',
       instagramSessionId: 'private-session',
     })
-    const listId = await ctx.db.insert('leadLists', { name: 'Recipients', createdAt: 1 })
     const automationId = await ctx.db.insert('automations', {
       name: 'Example automation',
       createdAt: 1,
@@ -24,22 +22,12 @@ test('profile details expose the same outreach state with setup and assignment i
       modelIds: [model._id],
       routine: {
         ...defaultRoutine,
-        initialDms: 5,
-        maxDms: 10,
-        outreachEnabled: true,
-        outreach: { leadListId: listId, profileIds: [], allProfiles: true, message: 'Hi' },
       },
     })
     await ctx.db.insert('accountProgress', {
       profileId: profile._id,
 
       activeDays: 22,
-      outreachUsedToday: 2,
-      outreachAllowanceToday: 10,
-      outreachQuotaDate: dayKey(),
-      followedToday: 1,
-      sentToday: 1,
-      dmCountDate: dayKey(),
       issue: 'Delivery needs review',
       nextRunAt: 123,
       updatedAt: 1,
@@ -95,7 +83,6 @@ test('unassigned profiles and profiles without progress can still be inspected a
     model: null,
     setup: null,
     activeDays: 0,
-    allowance: 0,
     stage: 'Not logged in',
     dailyBudget: null,
   })
@@ -133,8 +120,6 @@ test.each([
         profileId: profile._id,
 
         activeDays: 8,
-        outreachUsedToday: 0,
-        outreachAllowanceToday: 0,
         nextRunAt: nextRunAt - 30_000,
         updatedAt: Date.now(),
       })
@@ -164,8 +149,6 @@ test('yesterday budgets are hidden and next runs respect the later retry delay',
       profileId: profile._id,
 
       activeDays: 8,
-      outreachUsedToday: 0,
-      outreachAllowanceToday: 0,
       nextRunAt,
       updatedAt: Date.now(),
     })

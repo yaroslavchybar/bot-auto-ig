@@ -5,6 +5,7 @@ import type { QueryCtx } from '../_generated/server';
 import { statusValidator, type AutomationStatus } from "./helpers";
 import { requireServerBridgeAuth } from "../serverBridgeAuth";
 import type { Doc, Id } from "../_generated/dataModel";
+import { currentRoutine } from '../retiredFields'
 import { routineRetryState } from '../routineErrors';
 
 function configRevision(routine: unknown, modelIds: unknown): string {
@@ -30,13 +31,14 @@ async function listAutomations(ctx: QueryCtx, args: { status?: AutomationStatus 
 	}
 
 	rows.sort((a: any, b: any) => b.updatedAt - a.updatedAt);
-	return rows;
+	return rows.map(row => row.routine ? { ...row, routine: currentRoutine(row.routine) } : row);
 }
 
-async function getAutomation(ctx: any, args: { id: string }) {
+async function getAutomation(ctx: QueryCtx, args: { id: string }) {
 	const normalized = ctx.db.normalizeId("automations", args.id);
 	if (!normalized) return null;
-	return await ctx.db.get(normalized);
+	const row = await ctx.db.get(normalized);
+	return row?.routine ? { ...row, routine: currentRoutine(row.routine) } : row;
 }
 
 export const list = query({
@@ -88,7 +90,6 @@ function toRuntimeProfile(profile: Doc<'profiles'>) {
 		modelId: profile.modelId,
 		lastOpenedAt: profile.lastOpenedAt,
 		igLoggedIn: profile.igLoggedIn,
-		outreachReady: profile.outreachReady,
 		pendingRenameFrom: profile.pendingRenameFrom,
 	};
 }

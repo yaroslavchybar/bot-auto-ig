@@ -9,7 +9,6 @@ import { buildVncWebSocketUrl } from '@/features/vnc/utils/buildVncWebSocketUrl'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useVncSessions } from './hooks/useVncSessions'
 import { decodeRouteParam, sessionKey, type DisplaySession } from './utils/liveSessions'
-import { SessionDecisionBadge } from './components/SessionDecisionBadge'
 
 const VncViewer = lazy(() =>
   import('@/features/vnc/components/VncViewer').then((module) => ({
@@ -369,7 +368,6 @@ function VncSessionHeader({ session, onBack }: { session: DisplaySession; onBack
           {session.automationId} / :{session.displayNum}
         </span>
       </div>
-      <SessionDecisionBadge decision={session.decision} />
     </div>
   )
   return headerSlot ? (

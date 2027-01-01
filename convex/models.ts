@@ -100,7 +100,6 @@ export const remove = mutation({
     for (const profile of profiles)
       await ctx.db.patch(profile._id, {
         modelId: undefined,
-        outreachReady: false,
       })
     for (const automation of automations)
       await ctx.db.patch(automation._id, {

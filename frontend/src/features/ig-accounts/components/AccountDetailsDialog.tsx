@@ -6,7 +6,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button'
 import { StatusBadge, type Account } from './AccountsList'
 import { cn } from '@/lib/utils'
-import { OUTREACH_MIN_POSTS } from '../../../../../convex/routinePolicy'
 
 type Credential = {
   id: string
@@ -32,7 +31,6 @@ type WarmupProgress = {
   postSourceIds: string[]
   postTarget?: number
   postDates: string[]
-  outreachReadyMarked?: boolean
   pending?: { kind: string; date: string }
   error?: string
 }
@@ -214,12 +212,6 @@ function WarmupStages({
       label: 'Feed posts',
       detail: `${posts}/${postTarget}${progress.postDates.length ? ` · last ${progress.postDates[progress.postDates.length - 1]}` : ''}`,
       state: posts >= postTarget ? 'done' : day >= 4 ? 'current' : 'waiting',
-    },
-    {
-      id: 'outreach',
-      label: 'Outreach ready',
-      detail: `Requires ${OUTREACH_MIN_POSTS} posts; Outreach starts from warm-up day 8`,
-      state: progress.outreachReadyMarked ? 'done' : 'waiting',
     },
   ]
 

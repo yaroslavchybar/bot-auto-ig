@@ -52,7 +52,7 @@ test('day one reserves only browsing and preserves the plan across retries', asy
 test('week-one follows have an independent quota and count once without analytics initialization', async () => {
   const { t, args, begin } = await setup()
   const listId = (await seedModel(t))!._id
-  const automation = await seedAutomation(t, { modelIds: [listId], routine: { ...defaultRoutine, outreachEnabled: false } })
+  const automation = await seedAutomation(t, { modelIds: [listId], routine: { ...defaultRoutine } })
   await t.run(ctx => ctx.db.patch(args.profileId, { modelId: listId, igLoggedIn: true }))
   const plan = await begin()
   await t.run(async ctx => {
@@ -72,7 +72,6 @@ test('week-one follows have an independent quota and count once without analytic
     date: plan.date, minutes: 5, activity: { likes: 0, follows: 2, profiles: 0, reels: 0, stories: 0 } })
   expect((await begin('two')).activityUsed?.follows).toBe(2)
   expect((await t.run(ctx => ctx.db.query('analyticsHistory').unique()))?.totals.follows).toBe(1)
-  expect(await t.run(ctx => ctx.db.query('leads').collect())).toEqual([])
 })
 
 test.each([1, 2, 8])('warm-up follow authorization is blocked outside days 3–7 (day %s)', async day => {

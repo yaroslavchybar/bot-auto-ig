@@ -54,7 +54,7 @@ test('keeps list and automation HTTP-facing queries callable without public auth
   const now = Date.now()
   const listId = await t.run((ctx) =>
     ctx.db.insert('models', {
-      name: 'Leads',
+      name: 'Example model',
       createdAt: now,
     }),
   )

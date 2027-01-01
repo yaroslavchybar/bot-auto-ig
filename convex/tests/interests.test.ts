@@ -3,12 +3,12 @@ import { api, internal } from '../_generated/api'
 import { defaultRoutine, validateRoutine } from '../routinePolicy'
 import { createConvexTest, seedModel } from '../../tests/convex/helpers'
 
-test('automation interest tags and rewritten intent persist and can be removed without restoring old topics', async () => {
+test('automation interest tags persist and can be removed without restoring old topics', async () => {
   const t = createConvexTest(),
     list = await seedModel(t)
   const interests = [
-    { label: 'fishing content', description: 'Fishing techniques, catches, and angling trips.' },
-    { label: 'ecom income', description: 'Practical advice on earning income through e-commerce.' },
+    { label: 'fishing content' },
+    { label: 'ecom income' },
   ]
   const automation = await t.mutation(api.automations.mutations.create, {
     name: 'Interests',
@@ -25,17 +25,15 @@ test('automation interest tags and rewritten intent persist and can be removed w
   ).toEqual([])
 })
 
-test('routine validation bounds tags and rejects duplicate or empty interpretations', () => {
+test('routine validation bounds tags and rejects duplicate or empty labels', () => {
   for (const interests of [
-    [{ label: '', description: 'Fishing' }],
-    [{ label: 'Fishing', description: '' }],
-    [{ label: 'x'.repeat(301), description: 'Fishing' }],
-    [{ label: 'Fishing', description: 'x'.repeat(1001) }],
+    [{ label: '' }],
+    [{ label: 'x'.repeat(301) }],
     [
-      { label: 'Fishing', description: 'Fishing' },
-      { label: ' fishing ', description: 'Angling' },
+      { label: 'Fishing' },
+      { label: ' fishing ' },
     ],
-    Array.from({ length: 21 }, (_, i) => ({ label: `Tag ${i}`, description: 'Fishing' })),
+    Array.from({ length: 21 }, (_, i) => ({ label: `Tag ${i}` })),
   ])
     expect(() => validateRoutine({ ...defaultRoutine, interests })).toThrow()
 })

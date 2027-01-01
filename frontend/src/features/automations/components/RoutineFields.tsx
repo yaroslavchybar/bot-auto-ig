@@ -129,36 +129,6 @@ function UnitInput({
   )
 }
 
-export function NumberField({
-  id,
-  label,
-  value,
-  unit,
-  limits = {},
-  onChange,
-}: {
-  id: string
-  label: string
-  value: number
-  unit?: string
-  limits?: Limits
-  onChange: (value: number) => void
-}) {
-  return (
-    <Field id={id} label={label}>
-      <UnitInput
-        id={id}
-        label={label}
-        value={value}
-        unit={unit}
-        limits={limits}
-        invalid={outside(value, limits)}
-        onChange={onChange}
-      />
-    </Field>
-  )
-}
-
 export function RangeField({
   id,
   label,

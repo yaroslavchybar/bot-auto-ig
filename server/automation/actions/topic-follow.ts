@@ -4,7 +4,7 @@ import { warmupBeginFollow, warmupConfirmFollow, warmupPauseFollows, type Warmup
 import { warmupTopics } from '../../shared/warmupTopics.js'
 import type { WarmupActivityBudget } from '../../shared/warmupPlan.js'
 import { followButton, profileControls } from '../follow.js'
-import { ownUsername } from '../follow-back.js'
+
 import { clickAction } from './action-locator.js'
 import { isUserHref } from './guards.js'
 import { assertInstagramReady } from './instagram-state.js'
@@ -14,15 +14,23 @@ import { topicContentMatches, type TopicMatcher } from './topic-intent.js'
 import { performProfileFollow } from './follow-safety.js'
 import { searchExplore } from './explore.js'
 
+async function ownUsername(page: Page) {
+  const navigationPath = await page.locator('a').filter({ has: page.locator('img[alt$="\'s profile picture"]') })
+    .evaluateAll(links => links.find(a => !a.closest('main') && /^\/[\w.]+\/$/.test(a.getAttribute('href') ?? ''))?.getAttribute('href'));
+  const username = navigationPath?.split('/')[1];
+  if (!username) throw new Error('Could not identify the signed-in Instagram account');
+  return username;
+}
+
 const dependencies = { beginFollow: warmupBeginFollow, confirmFollow: warmupConfirmFollow, ownUsername,
   follow: performProfileFollow, pauseFollows: warmupPauseFollows, topic: topicContentMatches, search: searchExplore }
 
 export async function followTopicAccounts(page: Page, interests: string | readonly string[], budget: WarmupActivityBudget,
   session: BrowseSession, request: Omit<WarmupFollowRequest, 'username'>, log: ActionLogger, deps: Omit<typeof dependencies, 'topic'> & { topic?: TopicMatcher } = dependencies,
-  interlude?: () => Promise<boolean>, searchTerms: readonly string[] = []): Promise<void> {
+  interlude?: () => Promise<boolean>): Promise<void> {
   const topics = warmupTopics(interests)
   const matchesTopic = deps.topic ?? topicContentMatches
-  if (!topics.length || !searchTerms.length || !budget.remaining('profiles') || !budget.remaining('follows')) return
+  if (!topics.length || !budget.remaining('profiles') || !budget.remaining('follows')) return
   session.check()
   const recover = async (error: unknown, action: string) => {
     session.check()
@@ -33,7 +41,7 @@ export async function followTopicAccounts(page: Page, interests: string | readon
   let candidates: string[]
   try {
     const own = (await deps.ownUsername(page)).toLowerCase()
-    if (!await deps.search(page, searchTerms[Math.floor(Math.random() * searchTerms.length)], session)) return
+    if (!await deps.search(page, topics[Math.floor(Math.random() * topics.length)], session)) return
     await assertInstagramReady(page)
     const hrefs = await page.locator('main a[href]').evaluateAll(links => [...new Set(links
       .filter(link => link.textContent?.trim()).map(link => link.getAttribute('href')))].filter(href => href !== null))
@@ -52,7 +60,7 @@ export async function followTopicAccounts(page: Page, interests: string | readon
       await header.waitFor({ state: 'visible', timeout: session.timeout(10_000) })
       await allowed()
       const text = await header.innerText()
-      if (!await matchesTopic({ text, relationship: 'not-followed' }, topics, session, log, page.locator('main'))) {
+      if (!await matchesTopic({ text, relationship: 'not-followed' }, topics, session)) {
         log({ event: 'automation.warmup.account_off_topic', targetUsername: href.split('/')[1] })
         continue
       }

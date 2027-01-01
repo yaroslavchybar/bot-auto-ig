@@ -10,15 +10,13 @@ function setup(day = 8) {
   let now = Date.now()
   const start = now, calls: string[] = []
   const budget = new WarmupActivityBudget({ likes: 4, profiles: 3, follows: 2, reels: 0, stories: 0 })
-  const context: FeedSessionContext = { day, deadline: start + 600_000, remainingMinutes: 20, unseenStories: true,
+  const context: FeedSessionContext = { day, deadline: start + 600_000, unseenStories: true,
     config: { watch_stories: true }, budget, request: { profileId: 'profile', runId: 'run', date: '2026-10-14' } }
-  const deps: NonNullable<Parameters<typeof runBrowseFeedSession>[6]> = {
+  const deps: NonNullable<Parameters<typeof runBrowseFeedSession>[4]> = {
     now: () => now, random: min => min, sleep: async ms => { now += ms },
-    waitForOutreach: async (_page, until) => { now = until; return true },
-    visitDuringPause: async () => { calls.push('pause-visit') },
     check: async () => { calls.push('check') }, notifications: async () => { calls.push('notifications'); return true },
     unreadNotifications: async () => true,
-    inbox: async () => { calls.push('inbox'); return true }, home: async () => { calls.push('home') },
+    home: async () => { calls.push('home') },
     openReels: async () => { calls.push('open-reels'); return true },
     stories: async (_page, session, _log, timing) => {
       calls.push('stories')
@@ -26,72 +24,30 @@ function setup(day = 8) {
       assert.equal(timing.watchUntil - now, 60_000); now += 60_000; return 12
     },
     content: async (_page, end, _config, shared) => { calls.push('content'); assert.equal(shared, budget); now = end; budget.browsed++; return 'finished' },
-    terms: async () => ['fishing'], follow: async () => { calls.push('follow') },
+    follow: async () => { calls.push('follow') },
   }
-  const run = async (activity?: Parameters<typeof runBrowseFeedSession>[4], notifications?: Parameters<typeof runBrowseFeedSession>[5], stop = () => false) => {
+  const run = async (stop = () => false) => {
     const originalNow = Date.now
     Date.now = () => now
-    try { return await runBrowseFeedSession({} as Page, context, () => {}, stop, activity, notifications, deps) }
+    try { return await runBrowseFeedSession({} as Page, context, () => {}, stop, deps) }
     finally { Date.now = originalNow }
   }
   return { context, deps, calls, run, advance: (ms: number) => { now += ms }, now: () => now }
 }
 
-test('notifications, inbox and unseen Stories run once before the common browsing loop', async () => {
+test('notifications and unseen Stories run once before the common browsing loop', async () => {
   const s = setup()
   assert.equal(await s.run(), 'finished')
-  assert.deepEqual(s.calls, ['check', 'notifications', 'inbox', 'home', 'stories', 'check', 'content'])
+  assert.deepEqual(s.calls, ['check', 'notifications', 'home', 'stories', 'check', 'content'])
   assert.equal(s.context.budget.used.stories, 12)
   assert.equal(s.now(), s.context.deadline)
-})
-
-test('pause visits share the browsing session deadline and selected destination', async () => {
-  const s = setup()
-  const until = s.now() + 90_000
-  s.deps.visitDuringPause = async (_page, destination, end, parent) => {
-    assert.equal(destination, 'dms'); assert.equal(end, until); assert.equal(parent.end, s.context.deadline)
-    s.calls.push('pause-visit')
-  }
-  await s.run(async session => { await session.visitDuringPause!('dms', until); return 'finished' })
-  assert.equal(s.calls.filter(call => call === 'pause-visit').length, 1)
-})
-
-test('due follow-back scanning replaces the single startup notification visit', async () => {
-  const s = setup()
-  s.deps.notifications = async () => { throw new Error('Duplicate notification visit') }
-  await s.run(undefined, async (session, day) => {
-    assert.equal(session.end, s.context.deadline); assert.equal(day, 8); s.calls.push('follow-back')
-  })
-  assert.deepEqual(s.calls.filter(call => call !== 'check'), ['follow-back', 'inbox', 'home', 'stories', 'content'])
-})
-
-test('daily follow-back tracking runs without an unread badge while brief notification visits stay skipped', async () => {
-  for (const followBack of [false, true]) {
-    const s = setup()
-    s.deps.unreadNotifications = async () => false
-    s.deps.notifications = async () => { throw new Error('No unread notifications') }
-    await s.run(undefined, followBack ? async (_session, _day, unread) => {
-      assert.equal(unread, false); s.calls.push('follow-back')
-    } : undefined)
-    assert.deepEqual(s.calls, ['check', ...(followBack ? ['follow-back'] : []), 'inbox', 'home', 'stories', 'check', 'content'])
-  }
 })
 
 test('temporary unread detection errors recover through one brief notification check', async () => {
   const s = setup()
   s.deps.unreadNotifications = async () => { throw new Error('locator.evaluateAll: Execution context was destroyed, most likely because of a navigation') }
   assert.equal(await s.run(), 'finished')
-  assert.deepEqual(s.calls, ['check', 'notifications', 'inbox', 'home', 'stories', 'check', 'content'])
-})
-
-test('badge detection failures use one full tracking scan instead of reading notifications twice', async () => {
-  const s = setup()
-  s.deps.unreadNotifications = async () => { throw new errors.TimeoutError('Navigation still settling') }
-  await s.run(undefined, async (_session, _day, unread) => {
-    assert.equal(unread, true); s.calls.push('follow-back')
-  })
-  assert.equal(s.calls.filter(call => call === 'follow-back').length, 1)
-  assert.ok(!s.calls.includes('notifications'))
+  assert.deepEqual(s.calls, ['check', 'notifications', 'home', 'stories', 'check', 'content'])
 })
 
 test('an unavailable notification panel after detection recovery still allows browsing', async () => {
@@ -100,7 +56,7 @@ test('an unavailable notification panel after detection recovery still allows br
   s.deps.notifications = async () => { s.calls.push('notifications'); return false }
   assert.equal(await s.run(), 'finished')
   assert.equal(s.calls.filter(call => call === 'notifications').length, 1)
-  assert.ok(s.calls.includes('inbox') && s.calls.includes('content'))
+  assert.ok(s.calls.includes('content'))
 })
 
 test('non-temporary unread detection errors propagate without attempting notification recovery', async () => {
@@ -114,7 +70,7 @@ test('cancellation during unread detection prevents notification recovery and fu
   const s = setup()
   let stopped = false
   s.deps.unreadNotifications = async () => { stopped = true; throw new errors.TimeoutError('Interrupted navigation') }
-  await assert.rejects(s.run(undefined, undefined, () => stopped), SessionEnded)
+  await assert.rejects(s.run(() => stopped), SessionEnded)
   assert.deepEqual(s.calls, ['check'])
 })
 
@@ -126,12 +82,12 @@ test('non-temporary failures from notification recovery continue to propagate', 
   assert.deepEqual(s.calls, ['check'])
 })
 
-test('Reels-only startup goes from notifications and inbox straight to Reels without Home or Stories', async () => {
+test('Reels-only startup goes from notifications straight to Reels without Home or Stories', async () => {
   const s = setup()
   s.context.config = { browse_home_feed: false, scroll_reels: true, watch_stories: true }
   s.context.unseenStories = false
   assert.equal(await s.run(), 'finished')
-  assert.deepEqual(s.calls, ['check', 'notifications', 'inbox', 'open-reels', 'content'])
+  assert.deepEqual(s.calls, ['check', 'notifications', 'open-reels', 'content'])
   assert.equal(s.context.budget.used.stories, 0)
 })
 
@@ -139,7 +95,7 @@ test('Reels-only startup returns Home for initially unseen Stories before openin
   const s = setup()
   s.context.config = { browse_home_feed: false, scroll_reels: true, watch_stories: true }
   assert.equal(await s.run(), 'finished')
-  assert.deepEqual(s.calls, ['check', 'notifications', 'inbox', 'home', 'stories', 'check', 'open-reels', 'content'])
+  assert.deepEqual(s.calls, ['check', 'notifications', 'home', 'stories', 'check', 'open-reels', 'content'])
   assert.equal(s.context.budget.used.stories, 12)
 })
 
@@ -147,7 +103,7 @@ test('disabled Stories do not cause a Home detour even with an initial unseen ma
   const s = setup()
   s.context.config = { browse_home_feed: false, scroll_reels: true, watch_stories: false }
   await s.run()
-  assert.deepEqual(s.calls, ['check', 'notifications', 'inbox', 'open-reels', 'content'])
+  assert.deepEqual(s.calls, ['check', 'notifications', 'open-reels', 'content'])
 })
 
 test('disabled browsing surfaces do not force a Home or Reels visit at startup', async () => {
@@ -158,10 +114,11 @@ test('disabled browsing surfaces do not force a Home or Reels visit at startup',
   assert.ok(!s.calls.some(call => ['home', 'open-reels', 'stories'].includes(call)))
 })
 
-test('startup stop prevents inbox, Stories and browsing', async () => {
+test('startup stop prevents Stories and browsing', async () => {
   const s = setup()
   let stopped = false
-  assert.equal(await s.run(undefined, async () => { stopped = true }, () => stopped), 'stopped')
+  s.deps.unreadNotifications = async () => { stopped = true; return true }
+  assert.equal(await s.run(() => stopped), 'stopped')
   assert.deepEqual(s.calls, ['check'])
 })
 
@@ -174,32 +131,6 @@ test('missing Stories end immediately and optional local expiry leaves browsing 
     assert.ok(s.calls.includes('content'))
     assert.equal(s.now(), s.context.deadline)
   }
-})
-
-test('outreach and cleanup use the same deadline, budget and seen sets as content', async () => {
-  const s = setup()
-  let state: FeedState | undefined
-  s.deps.content = async (_page, end, _config, budget, shared) => {
-    if (state) assert.equal(shared, state)
-    state = shared; assert.equal(budget, s.context.budget); s.advance(end - s.now()); budget.browsed++
-    return 'finished'
-  }
-  await s.run(async session => {
-    assert.equal(session.remainingMinutes, 19)
-    assert.equal(session.deadline, s.context.deadline)
-    let guarded = false
-    s.deps.waitForOutreach = async (_page, until, config, parent) => {
-      guarded = true; assert.equal(config, s.context.config); assert.equal(parent.end, session.deadline)
-      assert.equal(until, s.now() + 1000); s.advance(1000); return true
-    }
-    assert.equal(await session.waitForOutreach!(s.now() + 1000), true)
-    assert.ok(guarded)
-    s.calls.push('unfollow')
-    await session.browse(1); s.calls.push('follow'); s.advance(30_000)
-    await session.browse(1); s.calls.push('dm'); s.advance(30_000)
-    return session.browse((session.deadline - s.now()) / 60_000)
-  })
-  assert.ok(state); assert.equal(s.now(), s.context.deadline)
 })
 
 test('temporary empty views retry without another startup or Story phase', async () => {
@@ -238,14 +169,14 @@ for (const endsAtBudget of [false, true]) test(`a content surface with no comple
 test('topic following lives in the browsing flow and never owns post likes', async () => {
   const s = setup(3)
   s.context.config = { warmup_topics: ['Fishing'], watch_stories: false }
-  s.deps.follow = async (_page, topics, budget, session, request, _log, _deps, interlude, terms) => {
-    assert.deepEqual(topics, ['Fishing']); assert.deepEqual(terms, ['fishing'])
+  s.deps.follow = async (_page, topics, budget, session, request, _log, _deps, interlude) => {
+    assert.deepEqual(topics, ['Fishing'])
     assert.equal(request, s.context.request); assert.ok(session.end < s.context.deadline)
     s.calls.push('follow'); assert.equal(budget.take('follows'), true)
     assert.ok(await interlude!()); assert.equal(budget.used.likes, 0)
   }
   await s.run()
-  assert.deepEqual(s.calls.filter(call => call !== 'check'), ['notifications', 'inbox', 'home', 'follow', 'content', 'content'])
+  assert.deepEqual(s.calls.filter(call => call !== 'check'), ['notifications', 'home', 'follow', 'content', 'content'])
 })
 
 for (const [home, reels] of [[true, true], [true, false], [false, true], [false, false]])

@@ -26,22 +26,20 @@ export function liveLikeSelector(button: Element): string {
   return `svg[data-igbot-like-target=${marker}][aria-label=Like]`
 }
 
-export async function likePost(page: Page, target: Locator, budget: WarmupActivityBudget | undefined,
-  session: BrowseSession, log: ActionLogger, likeChance = 30, checkTarget?: () => Promise<void>): Promise<void> {
-  if ((!budget || budget.remaining('likes')) && !await target.locator('svg[aria-label="Unlike"]').count()) {
-    if (likeChance < 100 && !chance(likeChance)) return
+async function likePost(page: Page, target: Locator, budget: WarmupActivityBudget,
+  session: BrowseSession, log: ActionLogger): Promise<void> {
+  if (budget.remaining('likes') && !await target.locator('svg[aria-label="Unlike"]').count()) {
+    if (!chance(30)) return
     const like = control(target, 'Like')
     const icon = like.locator('svg[aria-label="Like"]').first()
     if (await like.isVisible() && await revealForClick(page, icon, session)) {
       session.check(); await assertInstagramReady(page)
-      await checkTarget?.()
-      if (!budget || budget.take('likes')) {
+      if (budget.take('likes')) {
         const timeout = session.timeout(15_000), deadline = Date.now() + timeout
         const humanConfig = { scroll_target_zone: [0, 1], mouse_overshoot_chance: 0 }
         const hoverOptions = { timeout, human_config: humanConfig }
         await (await actionLocator(icon, timeout)).hover(hoverOptions)
         session.check(); await assertInstagramReady(page)
-        await checkTarget?.()
         if (await control(target, 'Unlike').isVisible() || !await like.isVisible()) return
         const selector = await like.evaluate(liveLikeSelector, undefined, { timeout: session.timeout(Math.max(1, deadline - Date.now())) })
         try {
@@ -65,7 +63,7 @@ export async function engagePost(page: Page, target: Locator,
   context: Pick<FeedPostContext, 'text' | 'relationship'>, topics: readonly string[], budget: WarmupActivityBudget,
   session: BrowseSession, log: ActionLogger, matchesTopic: TopicMatcher = topicContentMatches,
   visit: typeof visitAuthorProfile = visitAuthorProfile, likeOnly = false): Promise<void> {
-  const related = topics.length > 0 && await matchesTopic(context, topics, session, log, target)
+  const related = topics.length > 0 && await matchesTopic(context, topics, session)
   if (!engagementMatches(context, topics, related)) return
   const optional = async (action: string, perform: () => Promise<void>) => {
     try { await perform() }

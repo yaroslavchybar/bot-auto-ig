@@ -29,7 +29,6 @@ export const NAV_IDS = [
   'analytics',
   'profiles',
   'automations',
-  'scraper',
   'models',
   'proxies',
   'vnc',
@@ -67,7 +66,6 @@ export const NAV_ITEMS = [
     icon: List,
     breadcrumb: 'Models',
   },
-  { title: 'Scraper', id: 'scraper', to: '/scraper', icon: Users, breadcrumb: 'Scraper' },
   {
     title: 'IG Accounts',
     id: 'ig_accounts',

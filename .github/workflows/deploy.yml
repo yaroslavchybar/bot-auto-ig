@@ -101,6 +101,7 @@ jobs:
       - run: |
           bunx convex deploy --check-build-environment disable
           bunx convex run profiles/mutations:migrateRuntime '{}'
+          bunx convex run migrateAutomationData:run '{}'
           bunx convex run igAccounts:migrateLoginFields '{"table":"proxies"}'
           bunx convex run igAccounts:migrateLoginFields '{"table":"igAccounts"}'
         env:
@@ -252,7 +253,6 @@ jobs:
           CONVEX_URL=${{ secrets.CONVEX_URL }}
           INTERNAL_API_KEY=${{ secrets.INTERNAL_API_KEY }}
           OPENROUTER_API_KEY=${{ secrets.OPENROUTER_API_KEY }}
-          APIFY_API_KEY=${{ secrets.APIFY_API_KEY }}
           IG_CREDENTIALS_KEY=${{ secrets.IG_CREDENTIALS_KEY }}
           CLOAKBROWSER_LICENSE_KEY=${{ secrets.CLOAKBROWSER_LICENSE_KEY }}
           TELEGRAM_BOT_TOKEN=${{ secrets.TELEGRAM_BOT_TOKEN }}

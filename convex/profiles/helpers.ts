@@ -1,11 +1,9 @@
 import { DomainError } from '../errors';
 import { syncProxyUsage } from '../proxyUsage'
-import { patchProfile, syncWorkerProfile } from '../workerMetadata'
 import { deleteProfileData } from './cleanup'
 import { DEFAULT_MAX_PROFILES, proxyKey, resolveMaxProfiles, cleanProxyFields } from '../proxies';
 import type { QueryCtx, MutationCtx } from '../_generated/server';
 import type { Doc, Id } from '../_generated/dataModel';
-import { recordedPostsReady } from '../modelSetupPolicy';
 
 function assertProfileEditable(profile: any) {
 	if (profile.status === 'deleting' || profile.pendingRenameFrom)
@@ -30,21 +28,7 @@ async function assertProfileNameAvailable(ctx: any, name: string, exceptId?: str
 async function changeProfileModel(ctx: MutationCtx, profile: Doc<'profiles'>, modelId: Id<'models'> | undefined) {
   await assertProfileModelChange(ctx, profile, modelId);
   if (profile.modelId === modelId) return;
-  const setup = await ctx.db.query('modelSetupStates')
-    .withIndex('by_profile', q => q.eq('profileId', profile._id)).first();
-  const outreachReady = !!(setup && setup.modelId === modelId && setup.outreachReadyMarked &&
-    !setup.pending && recordedPostsReady(setup.postSourceIds, setup.postDates));
-  await ctx.db.patch(profile._id, { modelId, outreachReady });
-}
-
-function sessionIdFromCookies(raw: string): string | undefined {
-	try {
-		const cookies = JSON.parse(raw);
-		if (!Array.isArray(cookies)) return undefined;
-		const cookie = cookies.find((item: any) => item?.name === 'sessionid' &&
-			/(^|\.)instagram\.com$/i.test(String(item?.domain ?? '')));
-		return typeof cookie?.value === 'string' && cookie.value ? cookie.value : undefined;
-	} catch { return undefined; }
+  await ctx.db.patch(profile._id, { modelId });
 }
 
 export async function ensureProxySaved(ctx: any, proxyRaw: unknown, proxyTypeRaw: unknown, suggestedName: unknown) {
@@ -86,20 +70,19 @@ function cookieRow(ctx: QueryCtx, id: Id<'profiles'>) {
 export async function withCookies(ctx: QueryCtx, profile: Doc<'profiles'> | null) {
   if (!profile) return null
   const jar = await cookieRow(ctx, profile._id)
-  return jar ? { ...profile, cookiesJson: jar.cookiesJson, instagramSessionId: jar.instagramSessionId } : profile
+  return jar ? { ...profile, cookiesJson: jar.cookiesJson } : profile
 }
 
 export async function saveCookies(ctx: MutationCtx, profileId: Id<'profiles'>,
-  cookiesJson: string | undefined, instagramSessionId = sessionIdFromCookies(cookiesJson ?? '')) {
+  cookiesJson: string | undefined) {
   const old = await cookieRow(ctx, profileId)
-  if (!cookiesJson && !instagramSessionId) {
+  if (!cookiesJson) {
     if (old) await ctx.db.delete(old._id)
   } else if (!old) {
-    await ctx.db.insert('profileCookies', { profileId, cookiesJson, instagramSessionId })
-  } else if (old.cookiesJson !== cookiesJson || old.instagramSessionId !== instagramSessionId) {
-    await ctx.db.patch(old._id, { cookiesJson, instagramSessionId })
+    await ctx.db.insert('profileCookies', { profileId, cookiesJson })
+  } else if (old.cookiesJson !== cookiesJson) {
+    await ctx.db.patch(old._id, { cookiesJson })
   }
-  return Boolean(instagramSessionId)
 }
 
 export async function listProfileRows(ctx: any) {
@@ -141,7 +124,6 @@ export async function insertProfileRow(ctx: any, args: any) {
 		proxy: args.proxy,
 		proxyType: args.proxyType,
 		status: "idle",
-		hasInstagramSession: Boolean(sessionIdFromCookies(cookiesJsonRaw)),
 		inUse: false,
 		fingerprintOs: args.fingerprintOs,
 		fingerprintSeed: args.fingerprintSeed,
@@ -150,7 +132,6 @@ export async function insertProfileRow(ctx: any, args: any) {
 	});
 	if (cookiesJsonRaw) await saveCookies(ctx, id, cookiesJsonRaw);
 	await syncProxyUsage(ctx, { _id: id, name: args.name, proxy: args.proxy, proxyType: args.proxyType });
-	await syncWorkerProfile(ctx, (await ctx.db.get(id))!);
 	return id;
 }
 
@@ -192,7 +173,7 @@ export async function updateProfileByNameRow(ctx: any, args: any) {
 	}
 	if (typeof args.cookiesJson === "string") {
 		const cleaned = args.cookiesJson.trim();
-		next.hasInstagramSession = await saveCookies(ctx, existing._id, cleaned || undefined);
+    await saveCookies(ctx, existing._id, cleaned || undefined);
 		next.cookiesJson = undefined;
 		next.instagramSessionId = undefined;
 		if (args.browserSessionId === undefined) next.browserSessionRevision = (existing.browserSessionRevision ?? 0) + 1;
@@ -203,7 +184,7 @@ export async function updateProfileByNameRow(ctx: any, args: any) {
 		await assertProxyLimit(ctx, effectiveProxyByName, effectiveTypeByName, existing._id);
 	}
 	if (Object.entries(next).some(([key, value]) => existing[key] !== value))
-    await patchProfile(ctx, existing._id, next as any);
+    await ctx.db.patch(existing._id, next as any);
 	await syncProxyUsage(ctx, { _id: existing._id, name, proxy: effectiveProxyByName, proxyType: effectiveTypeByName });
 	await ensureProxySaved(
 		ctx,
@@ -248,7 +229,7 @@ export async function syncProfileStatusRow(ctx: any, name: string, status: strin
 	if (cleanedStatus.toLowerCase() === "running") {
 		next.lastOpenedAt = Date.now();
 	}
-	await patchProfile(ctx, existing._id, next as any);
+	await ctx.db.patch(existing._id, next as any);
 	return true;
 }
 

@@ -42,20 +42,13 @@ export function prepareBrowsingDay(profileId: string, input: Record<string, unkn
 
 
 export type SessionResult = { minutes: number; reason: 'finished' | 'stopped' | 'stalled' | 'skipped' }
-export type SessionActivity = (session: {
-  deadline: number; remainingMinutes: number; day?: number;
-  browse: (minutes: number) => Promise<SessionResult['reason']>;
-  waitForOutreach?: (until: number) => Promise<boolean>;
-  visitDuringPause?: (destination: 'profile' | 'dms', until: number) => Promise<void>;
-}) => Promise<SessionResult['reason']>
 
 const dependencies = { begin: warmupBeginRun, finish: warmupFinishRun, explore: runExploreWarmup,
   browse: runBrowseFeedSession, check: assertInstagramReady, appearance: setSessionAppearance,
   unseenStories: hasUnseenStories, now: Date.now }
 
 export async function runBrowsingSession(profileId: string, automationId: string, input: Record<string, unknown>, page: Page,
-  log: ActionLogger, shouldStop: StopCheck, deps = dependencies, activity?: SessionActivity,
-  startupNotifications?: (session: BrowseSession, day: number, unread?: boolean) => Promise<void>): Promise<SessionResult> {
+  log: ActionLogger, shouldStop: StopCheck, deps = dependencies): Promise<SessionResult> {
   const config = sessionConfig(input), runId = randomUUID()
   addLogContext({ profileId, automationId, runId })
   const plan = await deps.begin({ profileId, automationId, runId,
@@ -94,8 +87,7 @@ export async function runBrowsingSession(profileId: string, automationId: string
         await deps.explore(page, Math.min(deadline, deps.now() + (deadline - deps.now()) * 0.3), config, budget, log, stopped)
         return stopped() ? 'stopped' : deps.browse(page, {
           deadline, day, config, budget, unseenStories, request: { profileId, runId, date: plan.date },
-          remainingMinutes: Math.max(0, Math.min(plan.remainingMinutes ?? plan.minutes, (midnight - started) / 60_000) - (deps.now() - started) / 60_000),
-        }, log, shouldStop, activity, startupNotifications)
+        }, log, shouldStop)
       })
     }
     if (!shouldStop() && deps.now() >= deadline && reason !== 'stalled') reason = 'finished'

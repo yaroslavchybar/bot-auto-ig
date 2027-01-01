@@ -1,7 +1,5 @@
-import { releasedSourceRun } from './scraperPolicy'
 import type { Id } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
-import { patchProfile } from './workerMetadata'
 
 export async function setProfilePaused(
   ctx: MutationCtx,
@@ -11,16 +9,5 @@ export async function setProfilePaused(
   const profile = await ctx.db.get(profileId)
   if (!profile || profile.status === 'deleting' || profile.pendingRenameFrom)
     throw new Error('Profile unavailable')
-  if (profile.paused !== paused) await patchProfile(ctx, profileId, { paused })
-  if (paused) {
-    const sources = await ctx.db
-      .query('scrapeSources')
-      .withIndex('by_profile', (q) => q.eq('profileId', profileId).eq('running', true))
-      .collect()
-    for (const source of sources)
-      if (source.running)
-        await ctx.db.patch(source._id, {
-          ...releasedSourceRun,
-        })
-  }
+  if (profile.paused !== paused) await ctx.db.patch(profileId, { paused })
 }

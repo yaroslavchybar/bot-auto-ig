@@ -345,20 +345,11 @@ async fn browser_setup_prepares_without_mobile_and_keeps_uncertain_results_pendi
         "uncertain",
         "save failure",
         "paused",
-        "restore readiness",
     ] {
         let root = tempfile::tempdir().unwrap();
         let progress = Arc::new(Mutex::new(
             json!({"profileId":"p","modelId":"model","startedAt":api::now_ms()-5*86_400_000,"postSourceIds":[],"postDates":[]}),
         ));
-        if outcome == "restore readiness" {
-            let mut state = progress.lock().await;
-            state["usernameDone"] = json!(true);
-            state["avatarDone"] = json!(true);
-            state["outreachReadyMarked"] = json!(true);
-            state["postSourceIds"] = json!(["s1", "s2", "s3"]);
-            state["postDates"] = json!(["d1", "d2", "d3"]);
-        }
         let account = Arc::new(Mutex::new({
             let encrypted = encrypt(
                 &[0xaa; 32],
@@ -426,11 +417,6 @@ async fn browser_setup_prepares_without_mobile_and_keeps_uncertain_results_pendi
         if outcome == "paused" {
             assert!(task.is_null());
             assert!(progress.lock().await["pending"].is_null());
-            continue;
-        }
-        if outcome == "restore readiness" {
-            assert!(task.is_null());
-            assert_eq!(progress.lock().await["outreachReadyMarked"], true);
             continue;
         }
         assert_eq!(task["kind"], "username");

@@ -12,17 +12,16 @@ import { viewContent } from './viewing.js'
 import { topicContentMatches, type TopicMatcher } from './topic-intent.js'
 import { engagePost } from './engagement.js'
 import { openTopicResults } from './explore.js'
-import { quickScroll, smoothScroll } from './scroll.js'
-import { topicSearchTerms } from './topic-search.js'
+import { smoothScroll } from './scroll.js'
 import { gridRow } from './post-grid.js'
-import { EXPLORE_TILE_SELECTOR, matchExploreGrid, readExploreTiles } from './explore-grid.js'
+import { EXPLORE_TILE_SELECTOR, readExploreTiles } from './explore-grid.js'
 
 export const EXPLORE_WARMUP_LAST_DAY = 4
 
 export async function watchTopicPosts(page: Page, topic: string, budget: WarmupActivityBudget,
   seen: Set<string>, session: BrowseSession, log: ActionLogger, maintenance = false, matchesTopic: TopicMatcher = topicContentMatches,
-  topics: readonly string[], deps: { search: typeof openTopicResults; scroll: typeof smoothScroll; skip?: typeof quickScroll; grid?: typeof matchExploreGrid } = {
-    search: openTopicResults, scroll: smoothScroll, skip: quickScroll, grid: matchExploreGrid,
+  topics: readonly string[], deps = {
+    search: openTopicResults, scroll: smoothScroll,
   }): Promise<void> {
   if (!await deps.search(page, topic, session)) return
   const tiles = page.locator(EXPLORE_TILE_SELECTOR)
@@ -30,26 +29,15 @@ export async function watchTopicPosts(page: Page, topic: string, budget: WarmupA
   session.check()
   await assertInstagramReady(page)
   let watched = 0
-  const inspected = new Map<string, boolean>()
   while (!session.stopped()) {
     session.check()
     const viewport = page.viewportSize() ?? await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
     const visible = (await readExploreTiles(page)).filter(tile => !seen.has(tile.href))
-    const row = gridRow(visible, viewport)
-    const unknown = row.filter(tile => !inspected.has(tile.href))
-    if (unknown.length) {
-      const selected = await (deps.grid ?? matchExploreGrid)(page, unknown, topics, session, log)
-      for (const tile of unknown) inspected.set(tile.href, selected.includes(tile.href))
-    }
-    session.check()
-    const candidates = row.filter(tile => inspected.get(tile.href))
+    const candidates = gridRow(visible, viewport)
     if (!candidates.length) {
       await page.mouse.move(viewport.width * 0.6, viewport.height * 0.6)
-      if (row.length) await (deps.skip ?? quickScroll)(page, viewport.height * random(0.5, 0.8), session)
-      else {
-        await deps.scroll(page, viewport.height * random(0.5, 0.8), session)
-        await session.wait(random(700, 1500))
-      }
+      await deps.scroll(page, viewport.height * random(0.5, 0.8), session)
+      await session.wait(random(700, 1500))
       continue
     }
     const href = candidates[Math.floor(Math.random() * candidates.length)]!.href
@@ -70,7 +58,7 @@ export async function watchTopicPosts(page: Page, topic: string, budget: WarmupA
       const sponsored = await article.getByText(/^(?:Sponsored|Ad)$/i).count() > 0
       if (!previouslySeen && !sponsored) {
         const context = await article.evaluate(feedPostContext)
-        const related = topics.length > 0 && await matchesTopic(context, topics, session, log, article)
+        const related = topics.length > 0 && await matchesTopic(context, topics, session)
         if (related) {
           const hasVideo = await article.locator('video').count() > 0
           const viewed = await viewContent(article, (Math.random() > 0.85 ? random(18, 35) : random(6, 16)) * 1000, session)
@@ -88,7 +76,7 @@ export async function watchTopicPosts(page: Page, topic: string, budget: WarmupA
   log({ event: 'automation.warmup.topic_results_watched', topic, watchedCount: watched })
 }
 
-const dependencies = { terms: topicSearchTerms, posts: watchTopicPosts, now: Date.now, random }
+const dependencies = { posts: watchTopicPosts, now: Date.now, random }
 
 export async function runExploreWarmup(page: Page, end: number, config: Record<string, unknown>,
   budget: WarmupActivityBudget, log: ActionLogger, stopped: StopCheck, deps = dependencies): Promise<void> {
@@ -97,10 +85,7 @@ export async function runExploreWarmup(page: Page, end: number, config: Record<s
     (config.browse_home_feed === false && config.scroll_reels === false) || stopped() || deps.now() >= end) return
   const session = new BrowseSession(end, stopped)
   try {
-    const terms = await deps.terms(topics, session, log)
-    session.check()
-    if (!terms.length) return
-    const query = terms[Math.floor(deps.random(0, terms.length))]!
+    const query = topics[Math.floor(deps.random(0, topics.length))]!
     await deps.posts(page, query, budget, new Set(), session, log,
       Number(config.warmup_day ?? 1) >= 2, topicContentMatches, topics)
   } catch (error) {

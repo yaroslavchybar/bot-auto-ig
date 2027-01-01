@@ -184,8 +184,8 @@ export async function profilesUpdateByName(
 
 export type DbAutomationRow = {
   modelIds?: string[]
-  routine?: { activity: Record<string, number | boolean | string>; headless: boolean; interests?: { label: string; description: string }[];
-    ai?: import('./aiSettings.js').AiSettings }
+  routine?: { activity: Record<string, number | boolean | string>; headless: boolean; interests?: { label: string }[];
+  }
   _id: string
   name: string
   status?: string
@@ -272,7 +272,6 @@ export type RuntimeProfile = {
   igLoggedIn?: boolean
   igAccountStatus?: string
   browserLoggedInAt?: number
-  outreachReady?: boolean
   pendingRenameFrom?: string
 }
 
@@ -302,40 +301,6 @@ export const routineReady = (automationId: string, profileId: string, checkpoint
     method: 'POST',
     body: { automationId, profileId, checkpoint },
   })
-export const routineTarget = (automationId: string, profileId: string) =>
-  convexFetch<{ target: number; remaining: number; sent: number }>('/api/routines/target', {
-    method: 'POST',
-    body: { automationId, profileId },
-  })
-export const routineNotifications = (automationId: string, profileId: string) =>
-  convexFetch<{ date: string; since: number } | null>('/api/routines/notifications', {
-    method: 'POST', body: { automationId, profileId },
-  })
-export const routineRecordNotifications = (automationId: string, profileId: string, date: string, events: import('./outreachNotifications.js').OutreachNotification[]) =>
-  convexFetch<{ ok: boolean }>('/api/routines/record-notifications', {
-    method: 'POST', body: { automationId, profileId, date, events },
-  })
-export const routineDmTasks = (automationId: string, profileId: string) =>
-  convexFetch<Array<{ leadId: string; username: string; fullName?: string; message: string; date: string }>>('/api/routines/dm-tasks', { method: 'POST', body: { automationId, profileId } })
-export type RequestReplyIdentity = { threadId: string; username: string }
-export type RequestReplyContext = { automationId: string; profileId: string }
-export type RequestReplyPlan = { message: string; uncertain: boolean; pending: RequestReplyIdentity[] }
-export const routineRecordExistingDm = (body: RequestReplyContext & { username: string; threadId?: string }) =>
-  convexFetch<boolean>('/api/routines/existing-dm', { method: 'POST', body, maxRetries: 0 })
-export const routineRequestReplyPlan = (body: RequestReplyContext) =>
-  convexFetch<RequestReplyPlan | null>('/api/routines/request-replies/plan', { method: 'POST', body })
-export const routinePrepareRequestReply = (body: RequestReplyContext & RequestReplyIdentity) =>
-  convexFetch<boolean>('/api/routines/request-replies/prepare', { method: 'POST', body, maxRetries: 0 })
-export const routineBeginRequestReply = (body: RequestReplyContext & RequestReplyIdentity) =>
-  convexFetch<boolean>('/api/routines/request-replies/begin', { method: 'POST', body, maxRetries: 0 })
-export const routineFinishRequestReply = (body: RequestReplyContext & RequestReplyIdentity & { sent: boolean; blocked: boolean }) =>
-  convexFetch('/api/routines/request-replies/finish', { method: 'POST', body, maxRetries: 0 })
-export const routineBeginFollow = (automationId: string, profileId: string, leadId: string, date: string, attemptId: string,
-) =>
-  convexFetch<boolean>('/api/routines/begin-follow', { method: 'POST', body: { automationId, profileId, leadId, date, attemptId }, maxRetries: 0,
-  })
-export const routineCancelFollow = (profileId: string, leadId: string, attemptId: string) =>
-  convexFetch('/api/routines/cancel-follow', { method: 'POST', body: { profileId, leadId, attemptId } })
 export const routineRecordSession = (
   automationId: string,
   profileId: string,
@@ -346,65 +311,6 @@ export const routineRecordSession = (
     method: 'POST',
     body: { automationId, profileId, activityCompleted, issue },
   })
-export const routineFinishScreening = (
-  automationId: string,
-  profileId: string,
-  leadId: string,
-  screeningToken: string,
-  date: string,
-  decision?: {
-  category: 'male' | 'female' | 'business'
-  confidence: number
-  model: string
-  englishTextCheckPassed?: boolean
-},
-  failureReason?: 'refused',
-) =>
-  convexFetch<boolean>('/api/routines/screening', {
-    method: 'POST',
-    body: { automationId, profileId, leadId, screeningToken, date, ...decision, failureReason },
-    maxRetries: 0,
-  })
-export const routineReserve = (automationId: string, profileId: string) =>
-  convexFetch<{ leadId: string; username: string; fullName?: string; isPrivate?: boolean; message: string; date: string
-    screeningToken: string
-  } | null>(
-    '/api/routines/reserve',
-    { method: 'POST', body: { automationId, profileId }, maxRetries: 0,
-  })
-export const routineBeginSend = (
-  automationId: string,
-  profileId: string,
-  leadId: string,
-  date: string,
-) =>
-  convexFetch<boolean>('/api/routines/begin-send', {
-    method: 'POST',
-    body: { automationId, profileId, leadId, date },
-    maxRetries: 0,
-  })
-export const routineFollowTasks = (automationId: string, profileId: string) =>
-  convexFetch<Array<{ leadId: string; username: string }>>('/api/routines/follow-tasks', {
-    method: 'POST',
-    body: { automationId, profileId },
-  })
-export const routineRecordFollow = (profileId: string, leadId: string, followed: boolean) =>
-  convexFetch('/api/routines/record-follow', {
-    method: 'POST',
-    body: { profileId, leadId, followed },
-  })
-export const routineFinishSend = (
-  profileId: string,
-  leadId: string,
-  date: string,
-  sent: boolean,
-  blocked = false,
-) =>
-  convexFetch('/api/routines/finish-send', {
-    method: 'POST',
-    body: { profileId, leadId, date, sent, blocked },
-  })
-
 export async function warmupFinishRun(input: {
   profileId: string
   runId: string

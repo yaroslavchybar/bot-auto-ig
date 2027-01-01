@@ -502,7 +502,7 @@ test('Rust imports existing credential format, hides secrets, and isolates unrea
   }
 }, 15_000)
 
-test('posting continues after Outreach unlocks, once daily until the configured target', async () => {
+test('posting continues once daily until the configured target', async () => {
   const native = await fixture()
   try {
     native.states = [
@@ -554,12 +554,10 @@ test('posting continues after Outreach unlocks, once daily until the configured 
     }
     await publish()
     expect(native.states[0].postSourceIds).toHaveLength(3)
-    expect(native.states[0].outreachReadyMarked).toBe(true)
     await noPost()
     native.states[0].postDates[2] = '2026-09-03'
     await publish()
     expect(native.states[0].postSourceIds).toHaveLength(4)
-    expect(native.states[0].outreachReadyMarked).toBe(true)
     native.states[0].postDates[3] = '2026-09-04'
     await noPost()
   } finally {
@@ -627,7 +625,6 @@ for (const outcome of ['shared', 'uncertain', 'disconnect', 'save failure', 'fai
       if (outcome === 'shared') {
         expect(native.states[0].pending).toBeUndefined()
         expect(native.states[0].postSourceIds).toEqual(['photo'])
-        expect(native.states[0].outreachReadyMarked).toBeUndefined()
         const next = await lease(native, '/accounts/post-lease', {
           profileId: 'p',
           modelId: 'model',

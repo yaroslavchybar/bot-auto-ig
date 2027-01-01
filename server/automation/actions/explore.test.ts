@@ -2,20 +2,18 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { errors, type Page } from 'playwright-core'
 import { visibleActionGeometry } from './action-locator.test-support.js'
-import { openProfileThroughSearch, openTopicResults } from './explore.js'
+import { openTopicResults } from './explore.js'
 import { BrowseSession, SessionEnded } from './session.js'
 
-function fixture(options: { missing?: boolean; wrongTarget?: boolean; checkpoint?: boolean; suggestedTag?: boolean } = {}) {
-  let url = 'https://www.instagram.com/', query = ''
+function fixture(options: { missing?: boolean; checkpoint?: boolean; suggestedTag?: boolean } = {}) {
+  let url = 'https://www.instagram.com/'
   const calls: string[] = []
   const control = (name: string) => ({ ...visibleActionGeometry,
     filter() { return this }, first() { return this }, isVisible: async () => true,
     waitFor: async () => { if (name === 'result' && options.missing) throw new errors.TimeoutError('Missing result') },
-    hover: async () => { calls.push(`hover:${name}`) }, fill: async (value: string) => { query = value; calls.push(`type:${value}`) }, click: async () => {
+    hover: async () => { calls.push(`hover:${name}`) }, fill: async (value: string) => { calls.push(`type:${value}`) }, click: async () => {
       calls.push(`click:${name}`)
-      if (name === 'result') url = options.wrongTarget ? 'https://www.instagram.com/alice_other/'
-        : query.startsWith('#') ? 'https://www.instagram.com/explore/search/keyword/?q=%23strengthtraining'
-        : 'https://www.instagram.com/alice/'
+      if (name === 'result') url = 'https://www.instagram.com/explore/search/keyword/?q=%23strengthtraining'
     },
   })
   const page = { url: () => url,
@@ -27,8 +25,8 @@ function fixture(options: { missing?: boolean; wrongTarget?: boolean; checkpoint
       if (selector === 'main a[href^="/explore/tags/"]') return { ...control('result'), evaluateAll: async () => [
         options.suggestedTag ? '/explore/tags/strengthtraining%F0%9F%8F%8B/' : '/explore/tags/strengthtraining/',
       ] }
-      const expected = query.startsWith('#') ? `main a[href="/explore/tags/${options.suggestedTag ? 'strengthtraining%F0%9F%8F%8B' : 'strengthtraining'}/"]` : 'main a[href="/alice/"]'
-      assert.equal(selector, expected, 'results must match the exact tag or username')
+      const expected = `main a[href="/explore/tags/${options.suggestedTag ? 'strengthtraining%F0%9F%8F%8B' : 'strengthtraining'}/"]`
+      assert.equal(selector, expected, 'results must match the exact tag')
       return control('result')
     },
     getByRole: (role: string, options: unknown) => {
@@ -39,9 +37,6 @@ function fixture(options: { missing?: boolean; wrongTarget?: boolean; checkpoint
       assert.equal(key, 'Enter'); calls.push('enter')
       if (options.checkpoint) url = 'https://www.instagram.com/challenge/123/'
     } },
-    waitForURL: async (matches: (url: URL) => boolean) => {
-      if (!matches(new URL(url))) throw new errors.TimeoutError('Wrong account opened')
-    },
   } as unknown as Page
   const session = new BrowseSession(Date.now() + 60_000)
   session.wait = async () => { session.check() }
@@ -60,21 +55,10 @@ test('native hashtag suggestions with emoji can open their result without constr
   assert.ok(s.calls.includes('click:result'))
 })
 
-test('username search clicks the exact username and verifies the destination', async () => {
-  const s = fixture()
-  assert.equal(await openProfileThroughSearch(s.page, 'Alice', s.session), true)
-  assert.deepEqual(s.calls, ['click:search', 'type:alice', 'enter', 'click:result'])
-})
-
 test('missing results allow a fallback but never click another suggestion', async () => {
   const s = fixture({ missing: true })
-  assert.equal(await openProfileThroughSearch(s.page, 'alice', s.session), false)
+  assert.equal(await openTopicResults(s.page, 'strength training', s.session), false)
   assert.ok(!s.calls.includes('click:result'))
-})
-
-test('a wrong account destination is rejected', async () => {
-  const s = fixture({ wrongTarget: true })
-  await assert.rejects(openProfileThroughSearch(s.page, 'alice', s.session), /Wrong account opened/)
 })
 
 test('checkpoint and stop conditions prevent result clicks', async () => {
@@ -82,6 +66,6 @@ test('checkpoint and stop conditions prevent result clicks', async () => {
   await assert.rejects(openTopicResults(s.page, 'strength training', s.session), /checkpoint needs attention/)
   assert.ok(!s.calls.includes('click:result'))
   const stopped = fixture()
-  await assert.rejects(openProfileThroughSearch(stopped.page, 'alice', new BrowseSession(0)), SessionEnded)
+  await assert.rejects(openTopicResults(stopped.page, 'strength training', new BrowseSession(0)), SessionEnded)
   assert.deepEqual(stopped.calls, [])
 })

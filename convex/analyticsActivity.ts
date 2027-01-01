@@ -4,9 +4,7 @@ import type { MutationCtx } from './_generated/server'
 export type ActivityCounts = Doc<'analyticsDays'>['counts']
 export const emptyActivity = (): ActivityCounts => ({
   follows: 0,
-  dms: 0,
   warmupMinutes: 0,
-  scraperRequests: 0,
 })
 
 export function addActivity(
@@ -15,9 +13,7 @@ export function addActivity(
 ): ActivityCounts {
   return {
     follows: counts.follows + (delta.follows ?? 0),
-    dms: counts.dms + (delta.dms ?? 0),
     warmupMinutes: counts.warmupMinutes + (delta.warmupMinutes ?? 0),
-    scraperRequests: (counts.scraperRequests ?? 0) + (delta.scraperRequests ?? 0),
   }
 }
 

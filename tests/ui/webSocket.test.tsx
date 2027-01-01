@@ -66,10 +66,10 @@ test('the socket authenticates, forwards events to the current handler, and clos
   await view.render(<Probe onEvent={next} />)
   await act(async () => {
     socket.onmessage?.({ data: 'invalid' })
-    socket.onmessage?.({ data: JSON.stringify({ type: 'session_decision' }) })
+    socket.onmessage?.({ data: JSON.stringify({ type: 'display_allocated' }) })
   })
   expect(first).not.toHaveBeenCalled()
-  expect(next).toHaveBeenCalledExactlyOnceWith({ type: 'session_decision' })
+  expect(next).toHaveBeenCalledExactlyOnceWith({ type: 'display_allocated' })
   expect(Socket.sockets).toHaveLength(1)
   await view.render(<Probe enabled={false} />)
   expect(socket.readyState).toBe(3)

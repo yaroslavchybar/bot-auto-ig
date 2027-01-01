@@ -19,9 +19,6 @@ const VncPage = lazy(() =>
 const VncSessionPage = lazy(() =>
   import('@/features/vnc/VncSessionPage').then((module) => ({ default: module.VncSessionPage })),
 )
-const ScraperPage = lazy(() =>
-  import('@/features/scraper/ScraperPage').then((module) => ({ default: module.ScraperPage })),
-)
 const AutomationsPage = lazy(() =>
   import('@/features/automations/AutomationsPage').then((module) => ({
     default: module.AutomationsPage,
@@ -47,7 +44,6 @@ export const ROUTE_META: Record<string, RouteMeta> = {
   '/analytics': { Page: AnalyticsPage, breadcrumb: 'Analytics', navId: 'analytics' },
   '/profiles': { Page: ProfilesPage, breadcrumb: 'Profiles Manager', navId: 'profiles' },
   '/automations': { Page: AutomationsPage, breadcrumb: 'Automations', navId: 'automations' },
-  '/scraper': { Page: ScraperPage, breadcrumb: 'Scraper', navId: 'scraper' },
   '/ig-accounts': { Page: IgAccountsPage, breadcrumb: 'IG Accounts', navId: 'ig_accounts' },
   '/models': { Page: ModelsPage, breadcrumb: 'Models', navId: 'models' },
   '/proxies': { Page: ProxiesPage, breadcrumb: 'Proxies', navId: 'proxies' },

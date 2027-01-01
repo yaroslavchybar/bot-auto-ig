@@ -56,7 +56,7 @@ test('fails closed when INTERNAL_API_KEY is missing', async () => {
 
 test('maps list responses for authorized requests', async () => {
   const t = createConvexTest()
-  const list = await seedModel(t, 'Leads')
+  const list = await seedModel(t, 'Example model')
   stubEnv({ INTERNAL_API_KEY: 'secret-token' })
 
   const response = await t.fetch('/api/models', {
@@ -66,7 +66,7 @@ test('maps list responses for authorized requests', async () => {
   const body = await response.json()
 
   expect(response.status).toBe(200)
-  expect(body).toEqual([{ id: list!._id, contentKey: list!._id, name: 'Leads', fullNameVariations: [], usernames: [] }])
+  expect(body).toEqual([{ id: list!._id, contentKey: list!._id, name: 'Example model', fullNameVariations: [], usernames: [] }])
 })
 
 test('uses camelCase profile fields across the HTTP boundary', async () => {

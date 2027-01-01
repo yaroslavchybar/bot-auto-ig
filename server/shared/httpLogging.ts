@@ -6,7 +6,7 @@ const contexts = new WeakMap<Request, Record<string, unknown>>();
 export function addRequestContext(request: Request, body: Record<string, unknown>): void {
   const context = contexts.get(request);
   if (!context) return;
-  for (const key of ['profileId', 'automationId', 'jobId', 'runId', 'leadId', 'accountId', 'modelId', 'listId', 'operation', 'status', 'contentKind', 'sourceId']) {
+  for (const key of ['profileId', 'automationId', 'jobId', 'runId', 'accountId', 'modelId', 'operation', 'status', 'contentKind', 'sourceId']) {
     if (typeof body[key] === 'string' && body[key].length <= 128) context[key] = body[key];
   }
   for (const key of ['queueWaitMs', 'outputCount', 'failureCount']) {

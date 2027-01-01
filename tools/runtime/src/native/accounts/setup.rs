@@ -325,19 +325,6 @@ impl Accounts {
                 json!({"kind":"fullName","value":name,"currentUsername":account["username"],"accountId":account["id"]}),
             );
         }
-        if state["postSourceIds"].as_array().map_or(0, Vec::len) >= 3
-            && state["postSourceIds"].as_array().map_or(0, Vec::len)
-                == state["postDates"].as_array().map_or(0, Vec::len)
-            && (state["outreachReadyMarked"] != true || profile["outreachReady"] != true)
-        {
-            self.patch_setup(
-                id,
-                model_id,
-                json!({"outreachReadyMarked":true}),
-                &["error"],
-            )
-            .await?;
-        }
         if today < 4 || state["avatarDone"] == true {
             return Ok(Value::Null);
         }
@@ -662,10 +649,7 @@ impl Accounts {
                 let mut dates = state["postDates"].as_array().cloned().unwrap_or_default();
                 sources.push(state["pending"]["sourceId"].clone());
                 dates.push(state["pending"]["date"].clone());
-                let mut patch = json!({"postSourceIds":sources,"postDates":dates});
-                if sources.len() >= 3 && sources.len() == dates.len() {
-                    patch["outreachReadyMarked"] = json!(true);
-                }
+                let patch = json!({"postSourceIds":sources,"postDates":dates});
                 self.patch_setup(id, model, patch, &["pending", "error"])
                     .await
             }

@@ -44,23 +44,3 @@ export async function openTopicResults(page: Page, topic: string, session: Brows
   await assertInstagramReady(page)
   return true
 }
-
-export async function openProfileThroughSearch(page: Page, username: string, session: BrowseSession): Promise<boolean> {
-  username = username.toLowerCase()
-  if (!/^[\w.]{1,30}$/.test(username)) return false
-  if (!await searchExplore(page, username, session)) return false
-  const result = page.locator(`main a[href=${JSON.stringify(`/${username}/`)}]`)
-    .filter({ visible: true }).filter({ hasText: username }).first()
-  try { await withUiDiagnosticContext({ expectedTimeout: true, session }, () => result.waitFor({ state: 'visible', timeout: session.timeout(6000) })) }
-  catch (error) {
-    if (!(error instanceof errors.TimeoutError)) throw error
-    session.check(); await assertInstagramReady(page)
-    return false
-  }
-  await clickAction(result, session.timeout(5000))
-  await page.waitForURL(url => ['www.instagram.com', 'instagram.com'].includes(url.hostname)
-    && url.pathname.toLowerCase() === `/${username.toLowerCase()}/`, { timeout: session.timeout(10_000) })
-  await page.locator('main header').waitFor({ state: 'visible', timeout: session.timeout(8000) })
-  await assertInstagramReady(page)
-  return true
-}

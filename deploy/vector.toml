@@ -58,7 +58,7 @@ name = "Expected pauses remain informational"
 insert_at = "application_events"
 type = "log"
 [tests.inputs.log_fields]
-message = '''{"id":"setup-event-id","ts":1790716800123,"event":"scraper.job","message":"Request completed","level":"info","source":"http","requestId":"correlation-id","outcome":"paused","durationMs":123,"environment":{"service":"api","commitHash":"test"},"context":{"saved":10}}'''
+message = '''{"id":"setup-event-id","ts":1790716800123,"event":"automation.session.finished","message":"Request completed","level":"info","source":"http","requestId":"correlation-id","outcome":"paused","durationMs":123,"environment":{"service":"api","commitHash":"test"},"context":{"saved":10}}'''
 container_name = "ig-bot-server"
 container_id = "container-id"
 stream = "stderr"

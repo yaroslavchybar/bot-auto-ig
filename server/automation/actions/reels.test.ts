@@ -430,7 +430,7 @@ for (const mode of ['related', 'unrelated', 'empty', 'ad'] as const)
     } finally { Date.now = originalNow; await f.window.happyDOM.close() }
   })
 
-for (const ad of [false, true]) test(`Reels pause before classification and skip rejected content immediately (ad=${ad})`, async () => {
+for (const ad of [false, true]) test('Reels immediately skip ads and unrelated content, ad=' + ad, async () => {
   const f = reelAdvanceFixture(1024, 600, { offTopic: true })
   const waits: number[] = [], decisions: number[] = []
   const budget = new WarmupActivityBudget({ likes: 1, profiles: 0, reels: 0, stories: 0 })
@@ -444,17 +444,11 @@ for (const ad of [false, true]) test(`Reels pause before classification and skip
   f.session.wait = async ms => { waits.push(ms); f.session.check() }
   try {
     await assert.rejects(watchReels(f.page, Object.assign(f.session, { cancelled: () => f.stats().clicks >= 1 }), { warmup_topics: ['Fishing'] }, () => {}, budget, async () => {
-        assert.equal(waits.length, 1, 'pause happens before the screenshot/classification')
-        assert.ok(waits[0] >= 500 && waits[0] <= 1200)
         decisions.push(1); return false
       }), SessionEnded)
     assert.equal(f.stats().clicks, 1)
-    if (ad) assert.deepEqual(waits, [], 'cancellation prevents a settling wait after advancing')
-    else {
-      assert.ok(waits[0] >= 500 && waits[0] <= 1200, 'capture waits 0.5–1.2 seconds')
-      assert.deepEqual(waits.slice(1), [], 'cancellation prevents a settling wait after advancing')
-    }
-    assert.equal(decisions.length, ad ? 0 : 1, 'ads skip before any AI request')
+    assert.deepEqual(waits, [])
+    assert.equal(decisions.length, ad ? 0 : 1)
     assert.equal(budget.used.reels, 0); assert.equal(budget.used.likes, 0)
   } finally { await f.window.happyDOM.close() }
 })
@@ -724,9 +718,8 @@ for (const followed of [false, true]) test(followed
     session.wait = async ms => { now += Math.max(1, Math.ceil(ms)); session.check() }
     const budget = new WarmupActivityBudget({ likes: 6, profiles: 2, reels: 0, stories: 0 })
     let decisions = 0
-    await watchReels(page, session, { soft_warmup: false, warmup_topics: 'fitness', like_chance: 100, reels_skip_chance: followed ? 100 : 0 }, () => {}, budget, async (context, _topics, _session, _log, screenshotTarget) => {
+    await watchReels(page, session, { soft_warmup: false, warmup_topics: 'fitness', like_chance: 100, reels_skip_chance: followed ? 100 : 0 }, () => {}, budget, async (context) => {
         decisions++
-        assert.equal(screenshotTarget, post, 'topic screenshot must include the reel frame and its caption')
         await post.evaluate(node => {
           assert.equal(node.querySelectorAll('video').length, 1)
           assert.match(node.textContent ?? '', /Barbell squats/)

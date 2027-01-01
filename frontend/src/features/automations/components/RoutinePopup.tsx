@@ -4,11 +4,10 @@ import { useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { toast } from 'sonner'
-import { BrainCircuit, Flame, Heart, Send, Settings2, Users } from 'lucide-react'
+import { Flame, Heart, Settings2, Users } from 'lucide-react'
 import { api } from '../../../../../convex/_generated/api'
 import type { Doc, Id } from '../../../../../convex/_generated/dataModel'
 import {
-  OUTREACH_MIN_POSTS,
   warmupPostRange,
   type RoutinePolicy,
 } from '../../../../../convex/routinePolicy'
@@ -16,7 +15,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Checkbox } from '@/components/ui/checkbox'
 import {
   Select,
   SelectContent,
@@ -24,15 +22,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
 import { getAutomationDisplayStatus, getStatusColor, getStatusLabel } from '../types'
-import { OutreachAssignments } from './OutreachAssignments'
 import { RoutineProfiles } from './RoutineProfiles'
 import { RoutineInterests } from './RoutineInterests'
-import { RoutineAi } from './RoutineAi'
 import {
   Field,
-  NumberField,
   RangeField,
   SettingsGroup,
   ToggleRow,
@@ -42,10 +36,8 @@ import { cn } from '@/lib/utils'
 const tabs = [
   { id: 'general', label: 'General', icon: Settings2 },
   { id: 'warmup', label: 'Warm-up', icon: Flame },
-  { id: 'outreach', label: 'Outreach', icon: Send },
   { id: 'profiles', label: 'Profiles', icon: Users },
   { id: 'interests', label: 'Interests', icon: Heart },
-  { id: 'ai', label: 'AI settings', icon: BrainCircuit },
 ] as const
 
 type TabId = (typeof tabs)[number]['id']
@@ -65,8 +57,6 @@ export function RoutinePopup({
   const [interestPending, setInterestPending] = useState(false)
   const lists = useQuery(api.models.list, {})
   const automations = useQuery(api.automations.queries.list, {})
-  const leadLists = useQuery(api.leads.lists, {})
-  const profiles = useQuery(api.profiles.queries.modelOptions, {})
   const accountProfiles = useQuery(api.routines.accounts,
     tab === 'profiles' && automation ? { automationId: automation._id } : 'skip')
   const create = useMutation(api.automations.mutations.create)
@@ -101,16 +91,7 @@ export function RoutinePopup({
     change('activity', { ...policy.activity, ...patch })
 
   const [postsMin, postsMax] = warmupPostRange(policy)
-  const warmupSummary = `Browse ${span(num('warmup_min_minutes'), num('warmup_max_minutes'))} min a day in ${span(num('session_min_minutes'), num('session_max_minutes'))} min sessions, resting ${span(num('rest_min_minutes'), num('rest_max_minutes'))} min between them. Outreach starts from day 8 with ${OUTREACH_MIN_POSTS} posts. Posting continues to the ${span(postsMin, postsMax)} post target.`
-  const followingSummary = policy.followingEnabled !== false
-    ? `Follow cap starts at ${policy.initialDms}, growing up to ${policy.maxDms}. Each day's target varies from up to 3 below the current cap to the full cap (minimum 1).`
-    : 'New follows are off.'
-  const dmSummary = policy.notificationDmsEnabled !== false
-    ? 'DM leads who followed back. Accept incoming message requests and send the saved message once.'
-    : 'Notification and request DMs are off.'
-  const outreachSummary = policy.outreachEnabled
-    ? `${followingSummary} ${dmSummary}`
-    : 'Off. No outreach follows or DMs.'
+  const warmupSummary = `Browse ${span(num('warmup_min_minutes'), num('warmup_max_minutes'))} min a day in ${span(num('session_min_minutes'), num('session_max_minutes'))} min sessions, resting ${span(num('rest_min_minutes'), num('rest_max_minutes'))} min between them. Posting continues to the ${span(postsMin, postsMax)} post target.`
 
   const rangeSetting = (label: string, minKey: BrowsingNumberKey, maxKey: BrowsingNumberKey, unit?: string) => (
     <RangeField
@@ -126,43 +107,6 @@ export function RoutinePopup({
       onChange={(min, max) => setActivity({ [minKey]: min, [maxKey]: max })}
     />
   )
-  const routineRange = (
-    id: string,
-    label: string,
-    unit: string,
-    minKey: 'warmupMinPosts' | 'unfollowMinDays',
-    maxKey: 'warmupMaxPosts' | 'unfollowMaxDays',
-    limit: number,
-    fallback: number,
-  ) => (
-    <RangeField
-      id={id}
-      label={label}
-      unit={unit}
-      limits={{ min: minKey === 'warmupMinPosts' ? OUTREACH_MIN_POSTS : 1, max: limit }}
-      minValue={policy[minKey] ?? fallback}
-      maxValue={policy[maxKey] ?? fallback}
-      onChange={(min, max) => {
-        change(minKey, min)
-        change(maxKey, max)
-      }}
-    />
-  )
-  const routineNumber = (
-    id: string,
-    label: string,
-    key: 'initialDms' | 'maxDms',
-    limits: { min: number; max: number },
-  ) => (
-    <NumberField
-      id={id}
-      label={label}
-      limits={limits}
-      value={policy[key]}
-      onChange={(value) => change(key, value)}
-    />
-  )
-
   async function save() {
     if (!canSave) return
     setSaving(true)
@@ -233,7 +177,7 @@ export function RoutinePopup({
             ))}
           </nav>
 
-          <div className={cn('min-h-0 min-w-0 flex-1 px-6 py-5', tab === 'ai' ? 'overflow-hidden' : 'overflow-y-auto')}>
+          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-5">
             {tab === 'general' && (
               <fieldset disabled={formDisabled} className="grid gap-5 sm:grid-cols-2">
                 <Field id="routine-name" label="Name">
@@ -255,10 +199,6 @@ export function RoutinePopup({
                       value={modelIds[0] ?? ''}
                       onValueChange={(id) => {
                         setListIds([id as Id<'models'>])
-                        change(
-                          'outreach',
-                          policy.outreach ? { ...policy.outreach, profileIds: [] } : undefined,
-                        )
                       }}
                     >
                       <SelectTrigger
@@ -332,15 +272,16 @@ export function RoutinePopup({
                     'rest_max_minutes',
                     'min',
                   )}
-                  {routineRange(
-                    'warmup-posts',
-                    'Post target',
-                    'posts',
-                    'warmupMinPosts',
-                    'warmupMaxPosts',
-                    100,
-                    9,
-                  )}
+                  <RangeField
+                    id="warmup-posts"
+                    label="Post target"
+                    unit="posts"
+                    limits={{ min: 3, max: 100 }}
+                    minValue={postsMin}
+                    maxValue={postsMax}
+                    onChange={(warmupMinPosts, warmupMaxPosts) =>
+                      setPolicy(current => ({ ...current, warmupMinPosts, warmupMaxPosts }))}
+                  />
                 </SettingsGroup>
                 <SettingsGroup title="Stories" collapsible defaultOpen={false}>
                   <ToggleRow
@@ -354,101 +295,10 @@ export function RoutinePopup({
               </fieldset>
             )}
 
-            {tab === 'outreach' && (
-              <fieldset disabled={formDisabled} className="space-y-6">
-                <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-line-soft bg-panel p-4">
-                  <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-ink">Enable outreach</span>
-                    <span className="block text-xs text-subtle-copy">{outreachSummary}</span>
-                  </span>
-                  <Switch
-                    checked={policy.outreachEnabled}
-                    onCheckedChange={(checked) => change('outreachEnabled', checked)}
-                    className="shrink-0 brand-switch"
-                  />
-                </label>
-                <div className={cn('space-y-6', !policy.outreachEnabled && 'opacity-60')}>
-                  <SettingsGroup title="Outreach actions">
-                    <ToggleRow label="Follow new leads" checked={policy.followingEnabled !== false}
-                      onChange={(checked) => change('followingEnabled', checked)} wide />
-                    <ToggleRow label="Send DMs from notifications and requests" checked={policy.notificationDmsEnabled !== false}
-                      onChange={(checked) => change('notificationDmsEnabled', checked)} wide />
-                  </SettingsGroup>
-                  <SettingsGroup title="Lead categories">
-                    <div className="flex flex-wrap gap-5">
-                      {(['male', 'female', 'business'] as const).map((category) => (
-                        <label
-                          key={category}
-                          className="flex items-center gap-2 text-sm capitalize"
-                        >
-                          <Checkbox
-                            checked={(policy.allowedCategories ?? ['male']).includes(category)}
-                            onCheckedChange={(checked) =>
-                              setPolicy((current) => ({
-                                ...current,
-                                allowedCategories: checked
-                                  ? [
-                                      ...new Set([
-                                        ...(current.allowedCategories ?? ['male']),
-                                        category,
-                                      ]),
-                                    ]
-                                  : (current.allowedCategories ?? ['male']).filter(
-                                      (value) => value !== category,
-                                    ),
-                              }))
-                            }
-                          />
-                          {category}
-                        </label>
-                      ))}
-                    </div>
-                  </SettingsGroup>
-                  <fieldset disabled={policy.followingEnabled === false}
-                    className={cn(policy.followingEnabled === false && 'opacity-60')}>
-                    <SettingsGroup title="Daily outreach">
-                      {routineNumber('initial-follows', 'Initial follows per day', 'initialDms', {
-                        min: 1,
-                        max: 35,
-                      })}
-                      {routineNumber('max-follows', 'Max follows per day', 'maxDms', {
-                        min: 1,
-                        max: 35,
-                      })}
-                    </SettingsGroup>
-                  </fieldset>
-                  <SettingsGroup title="Unfollow">
-                    {routineRange(
-                      'unfollow-days',
-                      'Unfollow after',
-                      'days',
-                      'unfollowMinDays',
-                      'unfollowMaxDays',
-                      365,
-                      7,
-                    )}
-                  </SettingsGroup>
-                  <OutreachAssignments
-                    assignment={policy.outreach}
-                    lists={leadLists ?? []}
-                    profiles={(profiles ?? []).filter(
-                      (profile) =>
-                        profile.status !== 'deleting' && profile.modelId === modelIds[0],
-                    )}
-                    loading={leadLists === undefined || profiles === undefined}
-                    disabled={formDisabled}
-                    onChange={(assignment) => change('outreach', assignment)}
-                  />
-                </div>
-              </fieldset>
-            )}
-
             <div hidden={tab !== 'interests'}>
               <RoutineInterests value={policy.interests ?? []} disabled={formDisabled}
                 onPendingChange={setInterestPending} onChange={value => change('interests', value)} />
             </div>
-
-            {tab === 'ai' && <RoutineAi value={policy.ai} disabled={formDisabled} onChange={value => change('ai', value)} />}
 
             {tab === 'profiles' &&
               (automation ? (

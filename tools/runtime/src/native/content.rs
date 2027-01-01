@@ -762,8 +762,7 @@ mod tests {
         api.convex_url = fixture.url.clone();
         api.key = "fixture".into();
         let api = Arc::new(api);
-        let mut native =
-            Native::new(api.clone(), crate::scraper::Scraper::start(api).unwrap()).unwrap();
+        let mut native = Native::new(api).unwrap();
         Arc::get_mut(&mut native).unwrap().content = bank.clone();
 
         native.api.native.set(native.clone()).ok().unwrap();

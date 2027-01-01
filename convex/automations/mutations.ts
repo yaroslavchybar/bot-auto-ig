@@ -1,6 +1,7 @@
+import { currentRoutine } from '../retiredFields'
 import { DomainError } from '../errors';
 import { recordActivity } from '../analyticsActivity';
-import { routineValidator, validateRoutine, warmupPostRange, type RoutinePolicy } from '../routinePolicy';
+import { routineValidator, validateRoutine, warmupPostRange } from '../routinePolicy';
 import { updateWarmupPostTargets } from '../modelSetupPolicy';
 import { assertAssignments } from '../routines';
 import { v } from "convex/values";
@@ -25,18 +26,6 @@ async function assertModelAvailable(ctx: MutationCtx, modelIds: Id<'models'>[], 
   if (other) throw new DomainError('CONFLICT', 'This model already has an automation');
 }
 
-async function assertOutreachAssignment(ctx: MutationCtx, policy: RoutinePolicy, modelIds: Id<'models'>[]) {
-  const route = policy.outreach;
-  if (route) {
-    if (!await ctx.db.get(route.leadListId)) throw new DomainError('VALIDATION', 'Scraped list not found');
-    for (const profileId of route.profileIds) {
-      const profile = await ctx.db.get(profileId);
-      if (!profile || profile.status === 'deleting' || (!profile.modelId || !modelIds.includes(profile.modelId)))
-        throw new DomainError('VALIDATION', 'Assigned profiles must belong to this automation’s model');
-    }
-  }
-}
-
 export const create = mutation({
 	args: {
 		name: v.string(),
@@ -52,7 +41,6 @@ export const create = mutation({
 		validateRoutine(args.routine);
 		const modelIds = normalizeModelIds(args.modelIds);
 		await assertModelAvailable(ctx, modelIds);
-		await assertOutreachAssignment(ctx, args.routine, modelIds);
 		const id = await ctx.db.insert("automations", {
 			name: cleaned,
 			routine: args.routine,
@@ -87,7 +75,6 @@ export const update = mutation({
 		if (updates.routine || existing.routine) {
 			validateRoutine(updates.routine ?? existing.routine!);
 			await assertModelAvailable(ctx, normalizeModelIds(updates.modelIds ?? existing.modelIds), id);
-			await assertOutreachAssignment(ctx, updates.routine ?? existing.routine!, normalizeModelIds(updates.modelIds ?? existing.modelIds));
 		}
 
 		const patch: Record<string, any> = { updatedAt: Date.now() };
@@ -152,7 +139,7 @@ export const duplicate = mutation({
 			description: existing.description,
 			modelIds: [],
 			isActive: false,
-            routine: existing.routine,
+            routine: existing.routine && currentRoutine(existing.routine),
 			status: "idle",
 			createdAt: now,
 			updatedAt: now,

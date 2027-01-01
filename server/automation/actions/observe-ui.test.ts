@@ -256,14 +256,12 @@ test('control snapshots bound names, count and traversal, excluding static text 
 test('expected absence probes stay quiet while required waits and transport failures remain visible', () => {
   const logs = events(`
     import { hasUnseenStories } from './server/automation/actions/stories.ts';
-    import { messageWasBlocked } from './server/automation/follow.ts';
     import { BrowseSession } from './server/automation/actions/session.ts';
     import { withUiDiagnosticContext } from './server/automation/actions/ui-diagnostics.ts';
     await logOperation('automation.profile_session', {}, async () => {
       const s=observationFixture(); s.fail('waitFor');
       const stop=observeAutomationUi(s.page,()=>false);
       assert.equal(await hasUnseenStories(s.page,new BrowseSession()),false);
-      assert.equal(await messageWasBlocked(s.page),false);
       await s.page.getByRole('dialog').waitFor({state:'visible',timeout:10}).catch(()=>{});
       const target=s.page.getByRole('dialog');
       target.waitFor=async()=>{throw new Error('Browser disconnected')};

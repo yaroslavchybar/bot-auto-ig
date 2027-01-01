@@ -101,7 +101,7 @@ test('allocation can scan past unreadable available credentials', async () => {
     { count: 1, cursor: first.continueCursor })).page).toHaveLength(1)
 })
 
-test('model setup in Convex resets outreach on moves and opens it after three posts', async () => {
+test('model setup validates posts and resets after a move', async () => {
   const t = createConvexTest()
   const first = (await seedModel(t, 'First model'))!
   const second = (await seedModel(t, 'Second model'))!
@@ -118,38 +118,23 @@ test('model setup in Convex resets outreach on moves and opens it after three po
   await expect(t.mutation(internal.modelSetup.modelSetupPatchInternal,
     { profileId: profile._id, modelId: first._id, patch: { postDates: ['2026-09-27', 1] }, clear: [] }))
     .rejects.toThrow('Invalid model setup update')
-  expect((await t.query(internal.profiles.queries.getByIdInternal,
-    { profileId: profile._id }))?.outreachReady).toBe(false)
   await t.mutation(internal.modelSetup.modelSetupPatchInternal, {
     profileId: profile._id, modelId: first._id, patch: { postSourceIds: Array.from({ length: 9 }, (_, i) => `post-${i}`) }, clear: [],
   })
-  expect((await t.query(internal.profiles.queries.getByIdInternal,
-    { profileId: profile._id }))?.outreachReady).toBe(false)
-  expect((await t.query(internal.modelSetup.modelSetupListInternal, {}))[0]?.outreachReadyMarked)
-    .toBeUndefined()
-  await expect(t.mutation(internal.modelSetup.modelSetupPatchInternal,
-    { profileId: profile._id, modelId: first._id, patch: { outreachReadyMarked: true }, clear: [] }))
-    .rejects.toThrow('3 recorded posts')
   await t.mutation(internal.modelSetup.modelSetupPatchInternal, { profileId: profile._id, modelId: first._id,
     patch: { postDates: Array.from({ length: 9 }, (_, i) => `2026-09-${String(i + 1).padStart(2, '0')}`) },
     clear: [] })
-  expect((await t.query(internal.profiles.queries.getByIdInternal,
-    { profileId: profile._id }))?.outreachReady).toBe(true)
 
   await t.mutation(api.profiles.mutations.bulkAddToModel,
     { profileIds: [profile._id], modelId: second._id })
-  expect((await t.query(internal.profiles.queries.getByIdInternal,
-    { profileId: profile._id }))?.outreachReady).toBe(false)
   await expect(t.mutation(internal.modelSetup.modelSetupPatchInternal,
-    { profileId: profile._id, modelId: first._id, patch: { outreachReadyMarked: true }, clear: [] }))
+    { profileId: profile._id, modelId: first._id, patch: { avatarDone: true }, clear: [] }))
     .rejects.toThrow('moved to another model')
 
   await t.mutation(internal.modelSetup.modelSetupEnrollInternal,
     { profileId: profile._id, modelId: second._id, startedAt: 2 })
   const state = (await t.query(internal.modelSetup.modelSetupListInternal, {}))[0]!
   expect(state).toMatchObject({ modelId: second._id, postSourceIds: [], startedAt: 2 })
-  expect((await t.query(internal.profiles.queries.getByIdInternal,
-    { profileId: profile._id }))?.outreachReady).toBe(false)
   await t.mutation(internal.modelSetup.modelSetupPatchInternal, { profileId: profile._id, modelId: second._id,
     patch: { targetUsername: 'first_name', pending: { kind: 'username', date: '2026-09-27' } },
     clear: [] })
@@ -193,8 +178,6 @@ test('model setup in Convex resets outreach on moves and opens it after three po
   await t.mutation(internal.modelSetup.modelSetupReconcileInternal,
     { profileId: profile._id, resolution: 'completed' })
   expect((await t.query(internal.modelSetup.modelSetupListInternal, {}))[0]?.postSourceIds).toHaveLength(9)
-  expect((await t.query(internal.profiles.queries.getByIdInternal,
-    { profileId: profile._id }))?.outreachReady).toBe(true)
 })
 
 test.each(['post', 'avatar', 'username'] as const)('pending %s prevents model changes until resolved', async kind => {

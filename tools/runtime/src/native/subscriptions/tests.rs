@@ -37,7 +37,7 @@ async fn subscriptions_share_one_convex_connection_inject_auth_and_unsubscribe_o
     let owner = Subscriptions::new(Arc::new(api));
     let mut a = owner
         .subscribe(
-            "scraper:work",
+            "routines:access",
             json!({"bridgeToken":"client-cannot-override"}),
         )
         .await

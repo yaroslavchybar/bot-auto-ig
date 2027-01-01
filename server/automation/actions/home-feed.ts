@@ -23,7 +23,6 @@ import { assertInstagramReady } from './instagram-state.js'
 import { feedPostContext, feedPostMatches, warmupTopics } from '../../shared/warmupTopics.js'
 import { topicContentMatches, type TopicMatcher } from './topic-intent.js'
 import { engagePost } from './engagement.js'
-import { publishSessionDecision } from './session-decision.js'
 
 async function isAdPost(target: Locator): Promise<boolean> {
   try {
@@ -44,7 +43,6 @@ async function isAdPost(target: Locator): Promise<boolean> {
 }
 
 async function advanceFeedPost(page: Page, target: Locator, session: BrowseSession, budget?: WarmupActivityBudget, skip = false): Promise<void> {
-  publishSessionDecision(page, null)
   const box = await target.boundingBox().catch(() => null)
   const viewport = page.viewportSize() ?? { width: 1280, height: 800 }
   const distance = box ? Math.max(50, box.y + box.height - viewport.height * 0.25) : 450
@@ -240,7 +238,7 @@ async function browseHomeFeedSession(
     }
 
     await alignPostOnScreen(page, target, session)
-    const related = topics.length > 0 && await matchesTopic(context, topics, session, log, target)
+    const related = topics.length > 0 && await matchesTopic(context, topics, session)
     if (!feedPostMatches(context, topics, related)) {
       if (targetId) seen.add(targetId)
       log({ event: 'automation.warmup.feed_post_off_topic', message: 'Skipped a post outside the selected interests' })

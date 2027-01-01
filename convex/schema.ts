@@ -1,13 +1,12 @@
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
-import { routineValidator } from './routinePolicy'
+import { retired, storedRoutine } from './retiredFields'
 import { warmupActivityValidator } from './warmup/helpers'
 
 const activityCounts = v.object({
+  ...retired.counts,
   follows: v.number(),
-  dms: v.number(),
   warmupMinutes: v.number(),
-  scraperRequests: v.optional(v.number()),
 })
 
 export default defineSchema({
@@ -15,144 +14,15 @@ export default defineSchema({
     'date',
   ]),
   analyticsHistory: defineTable({ startedAt: v.number(), totals: activityCounts }),
-  outreachDays: defineTable({
-    profileId: v.id('profiles'),
-    profileName: v.string(),
-    automationId: v.optional(v.id('automations')),
-    date: v.string(),
-    followed: v.number(),
-    followedBack: v.number(),
-    pending: v.number(),
-  })
-    .index('by_profile_automation_date', ['profileId', 'automationId', 'date'])
-    .index('by_date', ['date']),
-  leadStats: defineTable({
-    counts: v.object({
-      total: v.number(),
-      male: v.number(),
-      assigned: v.number(),
-    }),
-    dataRevision: v.number(),
-    backfillRevision: v.number(),
-    backfillComplete: v.boolean(),
-    backfillCursor: v.union(v.string(), v.null()),
-    backfillJobId: v.optional(v.id('_scheduled_functions')),
-  }),
-  leadLists: defineTable({
-    name: v.string(),
-    createdAt: v.number(),
-    scrapeLookbackDays: v.optional(v.number()),
-    scrapeMonitor: v.optional(v.boolean()),
-    scrapePostLimit: v.optional(v.number()),
-  }),
-  leadListCounts: defineTable({
-    listId: v.id('leadLists'),
-    count: v.optional(v.number()),
-    revision: v.optional(v.number()),
-    sourceCount: v.optional(v.number()),
-  }).index('by_list', ['listId']),
-  leads: defineTable({
-    igId: v.optional(v.string()),
-    username: v.string(),
-    fullName: v.optional(v.string()),
-    isPrivate: v.optional(v.boolean()),
-    classification: v.optional(
-      v.union(v.literal('male'), v.literal('female'), v.literal('business')),
-    ),
-    screeningStatus: v.optional(
-      v.union(v.literal('pending'), v.literal('ready'), v.literal('error')),
-    ),
-    englishTextCheckPassed: v.optional(v.boolean()),
-    screenedAt: v.optional(v.number()),
-    screeningToken: v.optional(v.string()),
-    screeningProfileId: v.optional(v.id('profiles')),
-    screeningAutomationId: v.optional(v.id('automations')),
-    screeningListId: v.optional(v.id('leadLists')),
-    screeningUntil: v.optional(v.number()),
-    screeningFailures: v.optional(v.number()),
-    screeningRefused: v.optional(v.boolean()),
-    senderId: v.optional(v.id('profiles')),
-    outreachListId: v.optional(v.id('leadLists')),
-    outreachAutomationId: v.optional(v.id('automations')),
-    createdAt: v.number(),
-    dmSent: v.boolean(),
-    followed: v.boolean(),
-    followDate: v.optional(v.number()),
-    followStartedAt: v.optional(v.number()),
-    followAttemptId: v.optional(v.string()),
-    unfollowDays: v.optional(v.number()),
-    unfollowAt: v.optional(v.number()),
-    dmBlocked: v.optional(v.boolean()),
-    dmEligible: v.optional(v.boolean()),
-    followBackAt: v.optional(v.number()),
-    outreachDayId: v.optional(v.id('outreachDays')),
-    postEngagement: v.optional(v.object({ kind: v.union(v.literal('like'), v.literal('comment')), at: v.number() })),
-    dmStartedAt: v.optional(v.number()),
-    dmStartedDate: v.optional(v.string()),
-  })
-    .index('by_username', ['username'])
-    .index('by_ig_id', ['igId'])
-    .index('by_classification', ['classification'])
-    .index('by_dm_pending', ['senderId', 'dmSent', 'dmStartedAt', 'followBackAt'])
-    .index('by_screening', ['screeningStatus', 'screeningRefused'])
-    .index('by_screening_profile', ['screeningProfileId'])
-    .index('by_follow_due', ['senderId', 'followed', 'followDate'])
-    .index('by_follow_back', ['senderId', 'followBackAt', 'followDate'])
-    .index('by_unfollow_due', ['senderId', 'followed', 'unfollowAt']),
-  leadMemberships: defineTable({
-    leadId: v.id('leads'),
-    listId: v.id('leadLists'),
-    available: v.boolean(),
-    classification: v.optional(
-      v.union(v.literal('male'), v.literal('female'), v.literal('business')),
-    ),
-    leadCreatedAt: v.number(),
-  })
-    .index('by_lead_list', ['leadId', 'listId'])
-    .index('by_list_created', ['listId', 'leadCreatedAt'])
-    .index('by_list_category', ['listId', 'available', 'classification', 'leadCreatedAt']),
-  requestReplies: defineTable({
-    profileId: v.id('profiles'),
-    automationId: v.id('automations'),
-    threadId: v.string(),
-    username: v.string(),
-    status: v.union(v.literal('pending'), v.literal('sending'), v.literal('sent'), v.literal('blocked')),
-    createdAt: v.number(),
-    updatedAt: v.number(),
-  }).index('by_profile', ['profileId'])
-    .index('by_profile_thread', ['profileId', 'threadId'])
-    .index('by_profile_username', ['profileId', 'username'])
-    .index('by_profile_status', ['profileId', 'status', 'automationId']),
   accountProgress: defineTable({
+    ...retired.accountProgress,
     profileId: v.id('profiles'),
     issue: v.optional(v.string()),
     activeDays: v.number(),
-    outreachIncrease: v.optional(v.number()),
-    outreachQuotaDate: v.optional(v.string()),
-    lastFollowDate: v.optional(v.string()),
-    sentToday: v.optional(v.number()),
-    dmCountDate: v.optional(v.string()),
-    followedToday: v.optional(v.number()),
     lastActivityDate: v.optional(v.string()),
-    lastOutreachDate: v.optional(v.string()),
-    lastNotificationsDate: v.optional(v.string()),
-    lastNotificationsAt: v.optional(v.number()),
-    lastLikerScanDate: v.optional(v.string()),
-    likerScanPendingAt: v.optional(v.number()),
-    outreachUsedToday: v.number(),
-    outreachAllowanceToday: v.number(),
     nextRunAt: v.number(),
     updatedAt: v.number(),
   }).index('by_profile', ['profileId']),
-  ownPostLikerSnapshots: defineTable({
-    profileId: v.id('profiles'),
-    ownerIgId: v.string(),
-    mediaId: v.string(),
-    ids: v.array(v.string()),
-    date: v.string(),
-    updatedAt: v.number(),
-  }).index('by_profile', ['profileId']).index('by_profile_media', ['profileId', 'mediaId'])
-    .index('by_profile_owner_date', ['profileId', 'ownerIgId', 'date']),
   models: defineTable({
     name: v.string(),
     baseFullName: v.optional(v.string()),
@@ -202,6 +72,7 @@ export default defineSchema({
     .index('by_profile', ['profileId']),
 
   modelSetupStates: defineTable({
+    ...retired.modelSetupStates,
     profileId: v.id('profiles'),
     modelId: v.id('models'),
     startedAt: v.number(),
@@ -213,7 +84,6 @@ export default defineSchema({
     postSourceIds: v.array(v.string()),
     postTarget: v.optional(v.number()),
     postDates: v.array(v.string()),
-    outreachReadyMarked: v.optional(v.boolean()),
     pending: v.optional(
       v.object({
         kind: v.union(
@@ -239,18 +109,17 @@ export default defineSchema({
   runtimeMigrations: defineTable({ name: v.string(), cursor: v.union(v.string(), v.null()), done: v.boolean() })
     .index('by_name', ['name']),
   profileCookies: defineTable({
+    ...retired.profileCookies,
     profileId: v.id('profiles'),
     cookiesJson: v.optional(v.string()),
-    instagramSessionId: v.optional(v.string()),
   }).index('by_profile', ['profileId']),
   profiles: defineTable({
-    hasInstagramSession: v.optional(v.boolean()),
+    ...retired.profiles,
     unreadChatCount: v.optional(v.number()),
     unreadChatsCheckedAt: v.optional(v.number()),
     paused: v.optional(v.boolean()),
     igAccountId: v.optional(v.id('igAccounts')),
     igLoggedIn: v.optional(v.boolean()),
-    outreachReady: v.optional(v.boolean()),
     pendingRenameFrom: v.optional(v.string()),
     createdAt: v.number(),
     name: v.string(),
@@ -264,10 +133,8 @@ export default defineSchema({
     fingerprintSeed: v.optional(v.number()),
     cookiesJson: v.optional(v.string()),
     instagramSessionId: v.optional(v.string()),
-    scraperRateLimitCount: v.optional(v.number()),
     modelId: v.optional(v.id('models')),
     lastOpenedAt: v.optional(v.number()),
-    scraperCooldownUntil: v.optional(v.number()),
   })
     .index('by_name', ['name'])
     .index('by_status', ['status'])
@@ -275,23 +142,6 @@ export default defineSchema({
     .index('by_logged_in', ['igLoggedIn'])
     .index('by_rename', ['pendingRenameFrom'])
     .index('by_created', ['createdAt']),
-  scraperProfiles: defineTable({
-    paused: v.optional(v.boolean()),
-    profileId: v.id('profiles'),
-    name: v.string(),
-    proxy: v.optional(v.string()),
-    proxyType: v.optional(v.string()),
-    inUse: v.boolean(),
-    status: v.optional(v.string()),
-    pendingRenameFrom: v.optional(v.string()),
-    scraperReady: v.boolean(),
-    scraperCooldownUntil: v.optional(v.number()),
-  }).index('by_profile', ['profileId']),
-  scraperRequestUsage: defineTable({
-    profileId: v.id('profiles'),
-    requests: v.array(v.object({ id: v.string(), reservedAt: v.number() })),
-    sleepUntil: v.optional(v.number()),
-  }).index('by_profile', ['profileId']),
   proxyProfileAssignments: defineTable({
     profileId: v.id('profiles'),
     name: v.string(),
@@ -300,49 +150,6 @@ export default defineSchema({
   })
     .index('by_profile', ['profileId'])
     .index('by_proxy', ['proxy', 'proxyType']),
-  scrapeSources: defineTable({
-    username: v.string(),
-    listId: v.id('leadLists'),
-    enabled: v.boolean(),
-    deleting: v.optional(v.boolean()),
-    running: v.boolean(),
-    nextCheckAt: v.number(),
-    lastPostsCheckAt: v.optional(v.number()),
-    lastLikerCheckAt: v.optional(v.number()),
-    averageLikes: v.optional(v.number()),
-    postCount: v.number(),
-    leadsAdded: v.number(),
-    error: v.optional(v.string()),
-    profileId: v.optional(v.id('profiles')),
-    runId: v.optional(v.string()),
-    leaseUntil: v.optional(v.number()),
-    runKind: v.optional(v.union(v.literal('posts'), v.literal('likers'))),
-    currentPostId: v.optional(v.id('scrapePosts')),
-    createdAt: v.number(),
-  })
-    .index('by_profile', ['profileId', 'running'])
-    .index('by_list_username', ['listId', 'username'])
-    .index('by_due', ['enabled', 'running', 'nextCheckAt'])
-    .index('by_lease', ['running', 'leaseUntil']),
-  scrapePosts: defineTable({
-    sourceId: v.id('scrapeSources'),
-    mediaId: v.string(),
-    code: v.string(),
-    takenAt: v.number(),
-    likeCount: v.optional(v.number()),
-    scheduled: v.boolean(),
-    monitoring: v.boolean(),
-    nextCheckAt: v.number(),
-    monitorStoppedAt: v.optional(v.number()),
-    lastScrapedAt: v.optional(v.number()),
-    firstScrapedAt: v.optional(v.number()),
-    error: v.optional(v.string()),
-  })
-    .index('by_source_media', ['sourceId', 'mediaId'])
-    .index('by_source_date', ['sourceId', 'takenAt'])
-    .index('by_source_scheduled', ['sourceId', 'scheduled'])
-    .index('by_due', ['scheduled', 'monitoring', 'nextCheckAt']),
-
   warmupStates: defineTable({
     profileId: v.id('profiles'),
     day: v.number(),
@@ -368,7 +175,7 @@ export default defineSchema({
     .index('by_active_run', ['activeRun.id']),
 
   automations: defineTable({
-    routine: v.optional(routineValidator),
+    routine: v.optional(storedRoutine),
     name: v.string(),
     description: v.optional(v.string()),
 

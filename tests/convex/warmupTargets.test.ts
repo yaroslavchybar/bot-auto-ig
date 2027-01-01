@@ -45,100 +45,17 @@ test('returning to the same model restores completed setup without resetting act
   const savedSetup = (await t.query(internal.modelSetup.modelSetupListInternal, {}))[0]
   await t.run(async ctx => {
     await ctx.db.insert('accountProgress', { profileId: profile._id,  activeDays: 20,
-      outreachUsedToday: 0, outreachAllowanceToday: 0, nextRunAt: 0, updatedAt: 1 })
+      nextRunAt: 0, updatedAt: 1 })
     await ctx.db.insert('warmupStates', { profileId: profile._id, day: 20, date: '2026-09-27',
       runsToday: 2, todayMinutes: 30, minutesUsedToday: 15, })
   })
   const activity = await t.run(async ctx => ({ progress: await ctx.db.query('accountProgress').unique(),
     warmup: await ctx.db.query('warmupStates').unique() }))
   await t.mutation(api.profiles.mutations.bulkRemoveFromModel, { profileIds: [profile._id], modelId: model._id })
-  expect((await t.run(ctx => ctx.db.get(profile._id)))?.outreachReady).toBe(false)
   await t.mutation(api.profiles.mutations.bulkAddToModel, { profileIds: [profile._id], modelId: model._id })
-  expect((await t.run(ctx => ctx.db.get(profile._id)))?.outreachReady).toBe(true)
   expect(await enroll()).toEqual(savedSetup)
   expect(await t.run(async ctx => ({ progress: await ctx.db.query('accountProgress').unique(),
     warmup: await ctx.db.query('warmupStates').unique() }))).toEqual(activity)
-  const other = (await seedModel(t, 'Other model'))!
-  await t.mutation(api.profiles.mutations.bulkAddToModel, { profileIds: [profile._id], modelId: other._id })
-  expect((await t.run(ctx => ctx.db.get(profile._id)))?.outreachReady).toBe(false)
-})
-
-test.each(['unfinished', 'invalid posts', 'pending'])('returning to a model does not restore %s setup', async reason => {
-  const { t, model, profile, enroll } = await setup(3, 3)
-  const state = (await enroll())!
-  await t.mutation(api.profiles.mutations.bulkRemoveFromModel, { profileIds: [profile._id], modelId: model._id })
-  await t.run(ctx => ctx.db.patch(state._id, {
-    postSourceIds: ['p1', 'p2', 'p3'],
-    postDates: reason === 'invalid posts' ? [] : ['2026-09-25', '2026-09-26', '2026-09-27'],
-    outreachReadyMarked: reason !== 'unfinished',
-    ...(reason === 'pending' ? { pending: { kind: 'post' as const, sourceId: 'p4', date: '2026-09-28' } } : {}),
-  }))
-  if (reason === 'pending') {
-    await expect(t.mutation(api.profiles.mutations.bulkAddToModel, { profileIds: [profile._id], modelId: model._id }))
-      .rejects.toThrow('Resolve the pending')
-  } else {
-    await t.mutation(api.profiles.mutations.bulkAddToModel, { profileIds: [profile._id], modelId: model._id })
-  }
-  expect((await t.run(ctx => ctx.db.get(profile._id)))?.outreachReady).toBe(false)
-})
-
-test('reconfirming completed setup repairs a previously cleared readiness flag', async () => {
-  const { t, model, profile, enroll } = await setup(3, 3)
-  await enroll()
-  const args = { profileId: profile._id, modelId: model._id }
-  await t.mutation(internal.modelSetup.modelSetupPatchInternal, { ...args,
-    patch: { postSourceIds: ['p1', 'p2', 'p3'], postDates: ['2026-09-25', '2026-09-26', '2026-09-27'] }, clear: [],
-  })
-  const saved = (await t.query(internal.modelSetup.modelSetupListInternal, {}))[0]
-  await t.run(ctx => ctx.db.patch(profile._id, { outreachReady: false }))
-  await t.mutation(internal.modelSetup.modelSetupPatchInternal, { ...args,
-    patch: { outreachReadyMarked: true }, clear: ['error'],
-  })
-  expect((await t.run(ctx => ctx.db.get(profile._id)))?.outreachReady).toBe(true)
-  expect((await t.query(internal.modelSetup.modelSetupListInternal, {}))[0]).toEqual(saved)
-})
-
-test.each(['confirmed', 'reviewed'])('three %s posts unlock Outreach before the publishing target', async mode => {
-  const { t, model, profile, enroll } = await setup(9, 9)
-  await enroll()
-  const patch = (updates: Record<string, unknown>) => t.mutation(internal.modelSetup.modelSetupPatchInternal, {
-    profileId: profile._id, modelId: model._id, patch: updates, clear: [],
-  })
-  await patch({ postSourceIds: ['p1', 'p2'], postDates: ['2026-09-25', '2026-09-26'] })
-  await expect(patch({ outreachReadyMarked: true })).rejects.toThrow('3 recorded posts')
-  if (mode === 'reviewed') {
-    await patch({ pending: { kind: 'post', sourceId: 'p3', date: '2026-09-27' } })
-    await t.mutation(internal.modelSetup.modelSetupReconcileInternal, { profileId: profile._id, resolution: 'completed' })
-  } else {
-    await patch({ postSourceIds: ['p1', 'p2', 'p3'] })
-    await expect(patch({ outreachReadyMarked: true })).rejects.toThrow('3 recorded posts')
-    await patch({ postDates: ['2026-09-25', '2026-09-26', '2026-09-27'] })
-  }
-  const state = (await t.query(internal.modelSetup.modelSetupListInternal, {}))[0]!
-  expect(state).toMatchObject({ postTarget: 9, outreachReadyMarked: true, postSourceIds: ['p1', 'p2', 'p3'] })
-  expect((await t.query(internal.profiles.queries.getByIdInternal, { profileId: profile._id }))?.outreachReady).toBe(true)
-})
-
-test('continued posting and target changes keep three-post accounts ready for Outreach', async () => {
-  const { t, model, automation, profile, enroll } = await setup(9, 9)
-  await enroll()
-  const args = { profileId: profile._id, modelId: model._id }
-  await t.mutation(internal.modelSetup.modelSetupPatchInternal, { ...args,
-    patch: { postSourceIds: ['p1', 'p2', 'p3'], postDates: ['2026-09-25', '2026-09-26', '2026-09-27'] }, clear: [],
-  })
-  await t.mutation(internal.modelSetup.modelSetupPatchInternal, { ...args,
-    patch: { pending: { kind: 'post', sourceId: 'p4', date: '2026-09-28' } }, clear: [],
-  })
-  await t.mutation(api.automations.mutations.update, { id: automation._id,
-    routine: { ...automation.routine!, warmupMinPosts: 6, warmupMaxPosts: 6 },
-  })
-  expect(await enroll()).toMatchObject({ postTarget: 6, outreachReadyMarked: true,
-    postSourceIds: ['p1', 'p2', 'p3'], pending: { sourceId: 'p4' } })
-  expect((await t.run(ctx => ctx.db.get(profile._id)))?.outreachReady).toBe(true)
-  await t.mutation(internal.modelSetup.modelSetupReconcileInternal, { profileId: profile._id, resolution: 'completed' })
-  expect(await enroll()).toMatchObject({ postTarget: 6, outreachReadyMarked: true,
-    postSourceIds: ['p1', 'p2', 'p3', 'p4'] })
-  expect((await t.run(ctx => ctx.db.get(profile._id)))?.outreachReady).toBe(true)
 })
 
 test('changing the range updates unfinished setups and preserves completed accounts and posts', async () => {
@@ -158,14 +75,13 @@ test('changing the range updates unfinished setups and preserves completed accou
     await t.mutation(api.automations.mutations.update, { id: automation._id, routine: policy })
     const states = await t.query(internal.modelSetup.modelSetupListInternal, {})
     expect(states.find(row => row.profileId === profile._id)).toMatchObject({ postTarget: 6, postSourceIds: ['p1', 'p2'] })
-    expect(states.find(row => row.profileId === done._id)).toMatchObject({ postTarget: 9, outreachReadyMarked: true })
+    expect(states.find(row => row.profileId === done._id)).toMatchObject({ postTarget: 9 })
     rng.mockReturnValue(0)
     await t.mutation(api.automations.mutations.update, { id: automation._id, routine: { ...policy, headless: true } })
     expect((await enroll())?.postTarget).toBe(6)
     await expect(t.mutation(api.automations.mutations.update, { id: automation._id, routine: { ...policy, warmupMinPosts: 2, warmupMaxPosts: 2 } }))
       .rejects.toThrow('Post target must be 3')
     expect((await enroll())).toMatchObject({ postTarget: 6, postSourceIds: ['p1', 'p2'] })
-    expect((await t.query(internal.profiles.queries.getByIdInternal, { profileId: profile._id }))?.outreachReady).toBe(false)
   } finally { rng.mockRestore() }
 })
 
@@ -194,9 +110,6 @@ test.each([2, 3])('a model-only update applies the existing policy to destinatio
     const states = await t.query(internal.modelSetup.modelSetupListInternal, {})
     expect(states.find(row => row.profileId === recipient._id))
       .toMatchObject({ postTarget: 3, postSourceIds, postDates })
-    expect((await t.query(internal.profiles.queries.getByIdInternal, {
-      profileId: recipient._id,
-    }))?.outreachReady).toBe(postCount >= 3)
     expect(states.find(row => row.profileId === profile._id)).toEqual(sourceState)
     rng.mockReturnValue(0.999)
     await t.mutation(api.automations.mutations.update, {

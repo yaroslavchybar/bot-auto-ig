@@ -12,9 +12,7 @@ import {
 } from '@/components/ui/breadcrumb'
 import { parseSidebarOpen } from '@/lib/sidebar-state'
 import type { RouteMeta } from '@/lib/routes'
-import { useLocation, useNavigate } from '@/lib/router'
 import { cn } from '@/lib/utils'
-import { SCRAPER_TABS, parseScraperTab, type ScraperTabId } from '@/features/scraper/scraperTabs'
 import { useVncSessions, VncSessionsProvider } from '@/features/vnc/hooks/useVncSessions'
 
 type ProtectedLayoutShellProps = {
@@ -28,7 +26,6 @@ const PAGE_HEADER_SLOT_IDS: Partial<Record<string, string>> = {
   '/profiles': 'profiles-header-slot',
   '/ig-accounts': 'ig-accounts-header-slot',
   '/proxies': 'proxies-header-slot',
-  '/scraper': 'scraper-header-slot',
   '/automations': 'automations-header-slot',
   '/models': 'models-header-slot',
 }
@@ -52,7 +49,6 @@ function LayoutShell({ routeMeta, pathname, children }: ProtectedLayoutShellProp
   const breadcrumb = routeMeta.breadcrumb ?? 'Profiles Manager'
   const showVncCount = pathname === '/vnc'
   const showVncSession = pathname.startsWith('/vnc/session/')
-  const showScraperTabs = pathname === '/scraper'
   const pageHeaderSlotId = PAGE_HEADER_SLOT_IDS[pathname]
 
   return (
@@ -82,7 +78,6 @@ function LayoutShell({ routeMeta, pathname, children }: ProtectedLayoutShellProp
                 </Breadcrumb>
               )}
             </div>
-            {showScraperTabs ? <ScraperHeaderTabs /> : null}
             {pageHeaderSlotId ? (
               <div
                 id={pageHeaderSlotId}
@@ -100,40 +95,6 @@ function LayoutShell({ routeMeta, pathname, children }: ProtectedLayoutShellProp
         </SidebarInset>
       </SidebarProvider>
     </ConvexClientProvider>
-  )
-}
-
-function ScraperHeaderTabs() {
-  const { search } = useLocation()
-  const navigate = useNavigate()
-  const active = parseScraperTab(new URLSearchParams(search).get('tab'))
-
-  const select = (tab: ScraperTabId) => {
-    if (tab === active) return
-    navigate(`/scraper?tab=${tab}`)
-  }
-
-  return (
-    <nav aria-label="Scraper sections" className="hidden shrink-0 items-center md:flex">
-      <div className="flex items-center gap-1 rounded-full button-toolbar-group p-1">
-        {SCRAPER_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => select(tab.id)}
-            aria-current={tab.id === active ? 'page' : undefined}
-            className={cn(
-              'h-7 rounded-full px-3 text-xs font-medium whitespace-nowrap',
-              tab.id === active
-                ? 'bg-panel-muted text-ink shadow-xs'
-                : 'text-muted-copy hover:text-ink',
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-    </nav>
   )
 }
 

@@ -42,7 +42,7 @@ impl Native {
         );
         result
     }
-    pub fn new(api: Arc<api::Api>, scraper: Arc<crate::scraper::Scraper>) -> Result<Arc<Self>> {
+    pub fn new(api: Arc<api::Api>) -> Result<Arc<Self>> {
         let root = project_root();
         let content = content::Content::new(
             std::env::var("MODEL_CONTENT_DIR")
@@ -59,12 +59,8 @@ impl Native {
             content.clone(),
             subscriptions.clone(),
         );
-        let coordination = coordination::Coordination::new(
-            api.clone(),
-            subscriptions.clone(),
-            processes.clone(),
-            scraper,
-        );
+        let coordination =
+            coordination::Coordination::new(api.clone(), subscriptions.clone(), processes.clone());
         Ok(Arc::new(Self {
             api,
             content,

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useConvex } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { RefreshCw, UserPlus, Send, Flame, UserCheck } from 'lucide-react'
+import { RefreshCw, UserPlus, Flame } from 'lucide-react'
 import { api } from '../../../../convex/_generated/api'
 import { Button } from '@/components/ui/button'
 import {
@@ -13,7 +13,6 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useHeaderToolbarSlot } from '@/components/layout/useHeaderSlot'
-import { FollowBackAnalytics } from './FollowBackAnalytics'
 
 type Overview = FunctionReturnType<typeof api.analytics.overview>
 type Period = Overview['period']
@@ -61,13 +60,10 @@ export function AnalyticsPage() {
   const load = useCallback(() => {
     const id = ++request.current
     return convex
-      .mutation(api.leadStats.initialize, {})
-      .then(() =>
-        convex.query(api.analytics.overview, {
-          date: new Date().toISOString().slice(0, 10),
-          period,
-        }),
-      )
+      .query(api.analytics.overview, {
+        date: new Date().toISOString().slice(0, 10),
+        period,
+      })
       .then(
         (result) => {
           if (request.current !== id) return
@@ -143,8 +139,7 @@ export function AnalyticsPage() {
           </p>
         )}
         {data && (
-          <>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2">
               <Stat
                 label="Follows"
                 value={data.totals.follows}
@@ -152,26 +147,12 @@ export function AnalyticsPage() {
                 icon={<UserPlus className="size-5" />}
               />
               <Stat
-                label="DMs sent"
-                value={data.totals.dms}
-                detail={`Messages sent · ${periods[data.period]}`}
-                icon={<Send className="size-5" />}
-              />
-              <Stat
                 label="Warm-up minutes"
                 value={data.totals.warmupMinutes}
                 detail={`Recorded session time · ${periods[data.period]}`}
                 icon={<Flame className="size-5" />}
               />
-              <Stat
-                label="Assigned to profiles"
-                value={data.leads?.assigned ?? null}
-                detail="Already reserved for outreach"
-                icon={<UserCheck className="size-5" />}
-              />
             </div>
-            <FollowBackAnalytics data={data.outreach} />
-          </>
         )}
       </div>
     </div>

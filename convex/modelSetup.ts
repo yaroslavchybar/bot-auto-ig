@@ -1,8 +1,8 @@
 import { v } from 'convex/values'
 import { internalMutation, internalQuery } from './_generated/server'
 import { DomainError } from './errors'
-import { modelRoutine, recordedPostsReady } from './modelSetupPolicy'
-import { OUTREACH_MIN_POSTS, randomInRange, warmupPostRange } from './routinePolicy'
+import { modelRoutine } from './modelSetupPolicy'
+import { randomInRange, warmupPostRange } from './routinePolicy'
 
 export const modelSetupByProfile = internalQuery({
   args: { profileId: v.id('profiles') },
@@ -42,7 +42,6 @@ export const modelSetupEnrollInternal = internalMutation({
       postSourceIds: [],
       postDates: [],
     }
-    await ctx.db.patch(profileId, { outreachReady: false })
     if (existing) {
       await ctx.db.replace(existing._id, progress)
       return await ctx.db.get(existing._id)
@@ -59,7 +58,6 @@ const modelSetupPatchKeys = new Set([
   'avatarDone',
   'postSourceIds',
   'postDates',
-  'outreachReadyMarked',
   'pending',
   'error',
 ])
@@ -99,24 +97,10 @@ export const modelSetupPatchInternal = internalMutation({
     const profile = await ctx.db.get(profileId)
     if (state.modelId !== modelId || profile?.modelId !== modelId)
       throw new DomainError('CONFLICT', 'Profile moved to another model')
-    const postsChanged = patch.postSourceIds !== undefined || patch.postDates !== undefined
-    const ready = recordedPostsReady(
-      patch.postSourceIds ?? state.postSourceIds,
-      patch.postDates ?? state.postDates,
-    )
-    if (patch.outreachReadyMarked === true && !ready)
-      throw new DomainError(
-        'VALIDATION',
-        `${OUTREACH_MIN_POSTS} recorded posts are required for outreach`,
-      )
     await ctx.db.patch(state._id, {
       ...patch,
       ...Object.fromEntries(clear.map((key) => [key, undefined])),
-      ...(postsChanged ? { outreachReadyMarked: ready ? true : undefined } : {}),
     })
-    if (ready && !profile.outreachReady) await ctx.db.patch(profileId, { outreachReady: true })
-    if (postsChanged && !ready && profile.outreachReady)
-      await ctx.db.patch(profileId, { outreachReady: false })
   },
 })
 
@@ -148,16 +132,12 @@ export const modelSetupReconcileInternal = internalMutation({
       if (!action.sourceId) throw new DomainError('VALIDATION', 'Post source is missing')
       const postSourceIds = [...state.postSourceIds, action.sourceId]
       const postDates = [...state.postDates, action.date]
-      const ready = recordedPostsReady(postSourceIds, postDates)
       await ctx.db.patch(state._id, {
         postSourceIds,
         postDates,
         pending: undefined,
         error: undefined,
-        outreachReadyMarked: ready ? true : undefined,
       })
-      if (ready && !profile.outreachReady) await ctx.db.patch(profileId, { outreachReady: true })
-      if (!ready && profile.outreachReady) await ctx.db.patch(profileId, { outreachReady: false })
     }
     return { kind: action.kind, targetUsername: state.targetUsername }
   },

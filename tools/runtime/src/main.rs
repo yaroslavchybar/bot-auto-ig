@@ -1,8 +1,6 @@
 #![recursion_limit = "256"]
 mod api;
-mod instagram;
 mod native;
-mod scraper;
 #[cfg(test)]
 mod test_support;
 mod vnc;
@@ -55,21 +53,18 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mode = std::env::args().nth(1).unwrap_or_else(|| "helper".into());
     let mut api_state = api::Api::from_env()?;
     if mode == "supervise" {
-        api_state.commands = Some(Default::default());
+        api_state.bootstrap_ready = Some(Default::default());
     }
     let api_state = Arc::new(api_state);
     let app = if mode == "helper" || mode == "supervise" {
-        let scraper = scraper::Scraper::start(api_state.clone())?;
-        let native = native::Native::new(api_state.clone(), scraper.clone())?;
+        let native = native::Native::new(api_state.clone())?;
         native.processes.cleanup_orphans().await?;
         api_state
             .native
             .set(native.clone())
             .ok()
             .expect("Native services initialize once");
-        Router::new()
-            .merge(native::router(native))
-            .merge(scraper::router(scraper))
+        Router::new().merge(native::router(native))
     } else {
         return Err("Use helper or supervise".into());
     };
@@ -181,12 +176,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if !seed.success() {
         return Err("Browser cache initialization failed".into());
     }
-    let mut bootstrap = api::worker::command("bootstrap").spawn()?;
-    let commands = api_state.commands.as_ref().unwrap();
+    let mut bootstrap = api::worker::bootstrap().spawn()?;
+    let ready = api_state.bootstrap_ready.as_ref().unwrap();
     tokio::select! {
         result = bootstrap.wait() => {
             if !result?.success() { return Err("Application bootstrap failed".into()); }
-            commands.mark_ready();
+            ready.store(true, std::sync::atomic::Ordering::Release);
             tokio::select! {
                 result = &mut server => { result??; return Err("Native listeners stopped".into()); }
                 _ = shutdown() => {}
@@ -198,7 +193,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(native) = api_state.native.get() {
         native.shutdown().await?;
     }
-    commands.shutdown().await;
     let _ = stop.send(true);
     let _ = tokio::time::timeout(Duration::from_secs(5), server).await;
     Ok(())

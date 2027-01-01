@@ -97,8 +97,7 @@ fn normalize_numbers(value: &mut Value) {
 fn allowed(name: &str) -> bool {
     matches!(
         name,
-        "scraper:work"
-            | "profiles/queries:maintenanceWork"
+        "profiles/queries:maintenanceWork"
             | "igAccounts:setupWork"
             | "automations/queries:runtimeSnapshot"
             | "routines:access"

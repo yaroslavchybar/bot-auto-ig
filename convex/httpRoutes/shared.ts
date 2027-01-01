@@ -99,9 +99,9 @@ export function mapProfileToApi(
   optionsOrIndex?: { includeCookies?: boolean } | number,
 ) {
   if (!profile) return null;
-  const { _id, _creationTime, cookiesJson, instagramSessionId, ...fields } = profile;
+  const { _id, _creationTime, cookiesJson, instagramSessionId: _sessionId, ...fields } = profile;
   const includeCookies = typeof optionsOrIndex === 'object' && optionsOrIndex.includeCookies;
-  return { ...fields, id: _id, ...(includeCookies ? { cookiesJson, instagramSessionId } : {}) };
+  return { ...fields, id: _id, ...(includeCookies ? { cookiesJson } : {}) };
 }
 
 export function mapModelToApi(list: any): any {

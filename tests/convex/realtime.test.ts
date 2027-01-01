@@ -53,9 +53,6 @@ test('runtimeSnapshot returns timing fields and requires the bridge token', asyn
     isActive: true,
     modelIds: [list!._id],
     routine: {
-      initialDms: 3,
-      maxDms: 30,
-      outreachEnabled: false,
 
       activity: {},
       headless: true,
@@ -76,8 +73,6 @@ test('runtimeSnapshot returns timing fields and requires the bridge token', asyn
       profileId: profile!._id,
 
       activeDays: 1,
-      outreachUsedToday: 0,
-      outreachAllowanceToday: 3,
       nextRunAt: now + 120_000,
       updatedAt: now,
     })
@@ -128,9 +123,6 @@ test('runtimeSnapshot stays bounded and list pages sweep every assignment', asyn
     isActive: true,
     modelIds: [list!._id],
     routine: {
-      initialDms: 3,
-      maxDms: 30,
-      outreachEnabled: false,
 
       activity: {},
       headless: true,

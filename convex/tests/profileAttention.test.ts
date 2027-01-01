@@ -16,7 +16,7 @@ test('profile list attention reflects current errors and pending setup, and clea
     const setupId = await ctx.db.insert('modelSetupStates', { profileId: profile._id, modelId: model._id,
       startedAt: 1, postSourceIds: [], postDates: [] })
     const progressId = await ctx.db.insert('accountProgress', { profileId: profile._id,
-      activeDays: 0, outreachUsedToday: 0, outreachAllowanceToday: 0, nextRunAt: 0, updatedAt: 1 })
+      activeDays: 0, nextRunAt: 0, updatedAt: 1 })
     return { setupId, progressId }
   })
   expect(await attention()).toBeUndefined()

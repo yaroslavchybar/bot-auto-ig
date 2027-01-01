@@ -33,7 +33,6 @@ test.each([
   ['profiles', 'profiles-header-slot'],
   ['ig-accounts', 'ig-accounts-header-slot'],
   ['proxies', 'proxies-header-slot'],
-  ['scraper', 'scraper-header-slot'],
   ['automations', 'automations-header-slot'],
   ['models', 'models-header-slot'],
 ])('header for /%s/ retains its slot and section navigation', async (page, id) => {
@@ -45,6 +44,5 @@ test.each([
   )
   expect(view.container.querySelector(`#${id}`)).not.toBeNull()
   const sections = view.container.querySelector('nav[aria-label$="sections"]')
-  if (page === 'scraper') expect(sections?.textContent).toContain('Sources')
   if (page === 'proxies') expect(sections).toBeNull()
 })

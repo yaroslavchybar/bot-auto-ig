@@ -5,7 +5,6 @@ import { Check } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../../../../../convex/_generated/api'
 import type { Id } from '../../../../../convex/_generated/dataModel'
-import { OUTREACH_MIN_POSTS } from '../../../../../convex/routinePolicy'
 import { apiFetch } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -107,7 +106,7 @@ function ProfileDetails({ details }: { details: Details }) {
               ? 'border-status-danger-border bg-status-danger-soft text-status-danger'
               : details.paused
                 ? 'border-line bg-panel-muted text-copy'
-                : details.stage === 'Outreach'
+                : details.stage === 'Maintenance'
                   ? 'border-status-success-border bg-status-success-soft text-status-success'
                   : details.stage === 'Not logged in'
                     ? 'border-status-warning-border bg-status-warning-soft text-status-warning'
@@ -155,15 +154,7 @@ function ProfileDetails({ details }: { details: Details }) {
         ))}
       </dl>
 
-      <section className="space-y-3">
-        <h3 className="text-sm font-semibold">Daily outreach</h3>
-        <div className="flex flex-wrap items-center gap-4 text-sm text-muted-copy">
-          <Meter label="Outreach" done={details.used} total={details.allowance} />
-          <span>{details.followed} follows</span>
-          <span>{details.sent} DMs sent</span>
-          {details.budgetExhausted && <Badge variant="outline">Time budget used</Badge>}
-        </div>
-      </section>
+      {details.budgetExhausted && <Badge variant="outline">Time budget used</Badge>}
 
       {details.issue && (
         <div
@@ -230,10 +221,6 @@ function SetupSteps({
     { label: 'Full name', done: progress.fullNameDone === true },
     { label: 'Avatar', done: progress.avatarDone === true },
     { label: `Posts ${progress.postsDone}/${postTarget}`, done: progress.postsDone >= postTarget },
-    {
-      label: `${OUTREACH_MIN_POSTS} posts for Outreach`,
-      done: progress.postsDone >= OUTREACH_MIN_POSTS,
-    },
   ]
   return (
     <div className="space-y-3">

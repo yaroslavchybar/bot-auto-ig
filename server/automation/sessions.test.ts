@@ -196,19 +196,16 @@ test('account warnings stop before Explore or browsing', async () => {
   assert.equal(s.finishes[0].minutes, 0)
 })
 
-test('both phases and outreach share the reserved UTC-day deadline', async () => {
+test('both browsing phases share the reserved UTC-day deadline', async () => {
   const s = setup()
   let now = Date.parse('2026-10-14T23:59:00Z')
   s.deps.now = () => now
   s.deps.explore = async (_page, end) => { assert.equal(end, now + 18_000); now = end }
-  s.deps.browse = async (_page, context, _log, _stop, activity, notifications) => {
+  s.deps.browse = async (_page, context) => {
     assert.equal(context.deadline, Date.parse('2026-10-15T00:00:00Z'))
-    assert.equal(context.remainingMinutes, 0.7)
-    assert.ok(activity); assert.ok(notifications)
     now = context.deadline; throw new SessionEnded()
   }
-  const result = await runBrowsingSession('profile', 'automation', {}, s.page, () => {}, () => false, s.deps,
-    async () => 'finished', async () => {})
+  const result = await runBrowsingSession('profile', 'automation', {}, s.page, () => {}, () => false, s.deps)
   assert.deepEqual(result, { minutes: 1, reason: 'finished' })
   assert.equal(s.finishes.length, 1)
 })

@@ -14,7 +14,6 @@ export function mapProfileRecord(
     | 'paused'
     | 'pendingRenameFrom'
     | 'igLoggedIn'
-    | 'outreachReady'
     | 'unreadChatCount'
     | 'unreadChatsCheckedAt'
     | 'cookiesJson'
@@ -33,7 +32,6 @@ export function mapProfileRecord(
     paused: record.paused,
     pendingRenameFrom: record.pendingRenameFrom,
     igLoggedIn: record.igLoggedIn,
-    outreachReady: record.outreachReady,
     unreadChatCount: record.unreadChatCount,
     unreadChatsCheckedAt: record.unreadChatsCheckedAt,
     ...(options?.includeCookies ? { cookiesJson: record.cookiesJson } : {}),

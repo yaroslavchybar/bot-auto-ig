@@ -3,15 +3,11 @@ import { expect, test } from 'vite-plus/test'
 import { api, internal } from '../../convex/_generated/api'
 import { createConvexTest, seedModel, seedProfile } from './helpers'
 
-test('login changes preserve automatic outreach readiness and reject manual overrides', async () => {
+test('login changes update the profile', async () => {
   const t = createConvexTest()
   const profile = (await seedProfile(t))!
-  await t.run(ctx => ctx.db.patch(profile._id, { outreachReady: true }))
   await t.mutation(api.profiles.mutations.setIgState, { profileId: profile._id, igLoggedIn: true })
-  expect((await t.query(api.profiles.queries.getById, { profileId: profile._id }))?.outreachReady).toBe(true)
-  await expect(t.mutation(api.profiles.mutations.setIgState, {
-    profileId: profile._id, igLoggedIn: true, outreachReady: false,
-  } as never)).rejects.toThrow()
+  expect((await t.query(api.profiles.queries.getById, { profileId: profile._id }))?.igLoggedIn).toBe(true)
 })
 
 test('creates profiles and exposes model membership without leaking cookies', async () => {
@@ -163,13 +159,13 @@ test('migration preserves existing jars and session ownership and never restores
   const row = await t.run(ctx => ctx.db.get(profileId))
   expect(row).not.toHaveProperty('cookiesJson')
   expect(row).not.toHaveProperty('instagramSessionId')
-  expect(row).toMatchObject({ hasInstagramSession: true, browserSessionRevision: 7 })
-  expect(await internalRead()).toMatchObject({ cookiesJson, instagramSessionId: 'saved' })
+  expect(row).toMatchObject({ browserSessionRevision: 7 })
+  expect(await internalRead()).toMatchObject({ cookiesJson })
   const editor = await t.query(api.profiles.queries.getById, { profileId })
   expect(editor?.cookiesJson).toBe(cookiesJson)
   expect(editor).not.toHaveProperty('instagramSessionId')
   await t.mutation(internal.profiles.mutations.updateByNameInternal, { name: 'moving', oldName: 'moving', cookiesJson: '' })
   await t.mutation(internal.profiles.mutations.migrateRuntime, {})
   expect(await t.run(ctx => ctx.db.query('profileCookies').unique())).toBeNull()
-  expect((await internalRead())?.hasInstagramSession).toBe(false)
+  expect((await internalRead())?.cookiesJson).toBeUndefined()
 })
