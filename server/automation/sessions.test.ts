@@ -146,14 +146,14 @@ test('disabled Stories skip initial detection and pass no unseen Stories to brow
   assert.ok(!s.calls.includes('home'))
 })
 
-test('day one and blank interests have no interaction allowance', async () => {
-  for (const [day, interests] of [[1, ['Fishing']], [8, []]] as const) {
+test('day one, blank interests and disabled engagement have no interaction allowance', async () => {
+  for (const [day, interests, enabled] of [[1, ['Fishing'], true], [8, [], true], [3, ['Fishing'], false]] as const) {
     const s = setup(day)
     s.deps.browse = async (_page, context) => {
       for (const kind of ['likes', 'follows', 'saves', 'comments'] as const) assert.equal(context.budget.take(kind), false)
       return 'finished'
     }
-    await s.run({ warmup_topics: interests })
+    await s.run({ warmup_topics: interests, engagement_enabled: enabled })
   }
 })
 

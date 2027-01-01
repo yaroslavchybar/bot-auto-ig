@@ -10,13 +10,22 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import type { Model } from '../types'
-import { parseModelUsernames, parseModelFullNames, isValidModelUsername, isValidModelFullName } from '../../../../../server/shared/modelIdentity'
+import {
+  parseModelUsernames,
+  parseModelFullNames,
+  isValidModelUsername,
+  isValidModelFullName,
+} from '../../../../../server/shared/modelIdentity'
 
 export function ModelIdentityPanel({ model }: { model: Model }) {
   const update = useMutation(api.models.update)
+  const [os, setOs] = useState(model.defaultOs ?? 'windows')
+  const [paused, setPaused] = useState(!!model.pauseNewProfiles)
   const [name, setName] = useState(model.name)
   const [baseFullName, setBaseFullName] = useState(model.baseFullName ?? '')
-  const [fullNameVariations, setFullNameVariations] = useState((model.fullNameVariations ?? []).join('\n'))
+  const [fullNameVariations, setFullNameVariations] = useState(
+    (model.fullNameVariations ?? []).join('\n'),
+  )
   const [usernames, setUsernames] = useState((model.usernames ?? []).join('\n'))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -28,6 +37,8 @@ export function ModelIdentityPanel({ model }: { model: Model }) {
   const invalidFullNames = fullNameList.items.filter((n) => !isValidModelFullName(n))
   const hasInvalid = invalidUsernames.length > 0 || invalidFullNames.length > 0
   const changed =
+    os !== (model.defaultOs ?? 'windows') ||
+    paused !== !!model.pauseNewProfiles ||
     trimmedName !== model.name ||
     baseFullName.trim() !== (model.baseFullName ?? '') ||
     JSON.stringify(fullNameList.items) !== JSON.stringify(model.fullNameVariations ?? []) ||
@@ -42,6 +53,8 @@ export function ModelIdentityPanel({ model }: { model: Model }) {
       await update({
         id: model.id as Id<'models'>,
         name: trimmedName,
+        defaultOs: os,
+        pauseNewProfiles: paused,
         baseFullName: baseFullName.trim(),
         fullNameVariations: fullNameList.items,
         usernames: usernameList.items,
@@ -56,6 +69,8 @@ export function ModelIdentityPanel({ model }: { model: Model }) {
   }
 
   function discard() {
+    setOs(model.defaultOs ?? 'windows')
+    setPaused(!!model.pauseNewProfiles)
     setName(model.name)
     setBaseFullName(model.baseFullName ?? '')
     setFullNameVariations((model.fullNameVariations ?? []).join('\n'))
@@ -85,6 +100,27 @@ export function ModelIdentityPanel({ model }: { model: Model }) {
       onKeyDown={handleKeyDown}
       className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-5 sm:p-6"
     >
+      <fieldset
+        className="flex flex-wrap items-center gap-4 rounded-xl border border-line-soft p-4 text-sm"
+        disabled={saving}
+      >
+        <legend className="px-1 font-medium">Defaults for new profiles</legend>
+        <label>
+          Browser OS
+          <select
+            className="ml-2 rounded-md border border-line bg-field p-2"
+            value={os}
+            onChange={(event) => setOs(event.target.value === 'macos' ? 'macos' : 'windows')}
+          >
+            <option value="windows">Windows</option>
+            <option value="macos">macOS</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={paused} onChange={(e) => setPaused(e.target.checked)} />{' '}
+          Start paused
+        </label>
+      </fieldset>
       <div className="grid gap-1.5">
         <Label htmlFor="model-detail-name" className="font-medium text-ink">
           Model name

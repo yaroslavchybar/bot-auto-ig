@@ -128,6 +128,7 @@ export async function insertProfileRow(ctx: any, args: any) {
 		fingerprintOs: args.fingerprintOs,
 		fingerprintSeed: args.fingerprintSeed,
 		modelId: args.modelId,
+    paused: args.paused,
 		lastOpenedAt: undefined,
 	});
 	if (cookiesJsonRaw) await saveCookies(ctx, id, cookiesJsonRaw);

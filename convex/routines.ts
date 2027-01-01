@@ -21,7 +21,7 @@ const progress = (ctx: QueryCtx, profileId: Id<"profiles">) =>
     .withIndex("by_profile", (q) => q.eq("profileId", profileId))
     .unique();
 
-function kyivDateKey(timestamp: number): string {
+export function kyivDateKey(timestamp: number): string {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Kyiv',
     year: 'numeric', month: '2-digit', day: '2-digit',
   }).formatToParts(timestamp);
@@ -36,16 +36,17 @@ export async function assertAssignments(
     (a) => a._id !== candidate?._id,
   );
   if (candidate) automations.push(candidate);
-  const active = automations.filter((a) => a.isActive !== false);
-  for (const profile of await ctx.db.query("profiles").collect()) {
-    const matches = active.filter((a) =>
-      (a.modelIds ?? []).some((id) =>
-        profile.modelId === id),
-    );
-    if (matches.length > 1)
-      throw new Error(
-        `${profile.name} belongs to multiple enabled automations: ${matches.map((a) => a.name).join(", ")}`,
-      );
+  const owners = new Map<Id<'models'>, string>()
+  for (const automation of automations) {
+    if (automation.isActive === false) continue
+    for (const modelId of new Set(automation.modelIds ?? [])) {
+      const previous = owners.get(modelId)
+      if (previous !== undefined) {
+        const profile = await ctx.db.query('profiles').withIndex('by_model', q => q.eq('modelId', modelId)).first()
+        if (profile) throw new Error(`${profile.name} belongs to multiple enabled automations: ${previous}, ${automation.name}`)
+      }
+      owners.set(modelId, automation.name)
+    }
   }
 }
 
@@ -97,6 +98,7 @@ async function eligibility(
     return null;
   return {
     state,
+    automation: a,
     igAccount,
     warmup,
   };
@@ -210,6 +212,7 @@ export const ready = internalQuery({
     if (result.igAccount?.browserLoggedInAt &&
       kyivDateKey(now) <= kyivDateKey(result.igAccount.browserLoggedInAt)) return false;
     if (args.checkpoint) return true;
+    if (result.automation.routine?.activity.warmup_enabled === false) return (result.state?.nextRunAt ?? 0) <= now;
     const date = dayKey(now);
     const warmup = result.warmup;
     return (
@@ -255,7 +258,7 @@ export const recordSession = internalMutation({
       issue,
       nextRunAt: Math.ceil(retryable
         ? Math.max(state.nextRunAt, warmup?.nextRunAt ?? 0, now + ROUTINE_RETRY_MS)
-        : (warmup?.nextRunAt ?? now + 60 * 60_000),
+        : (a.routine.activity.warmup_enabled === false ? now + 60 * 60_000 : warmup?.nextRunAt ?? now + 60 * 60_000),
       ),
       updatedAt: now,
     });

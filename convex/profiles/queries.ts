@@ -29,7 +29,7 @@ export type ProfileListRow = Pick<
   | 'unreadChatCount'
   | 'unreadChatsCheckedAt'
   | 'modelId'
-> & { attention?: 'error' | 'review' }
+> & { modelName?: string; attention?: 'error' | 'review' }
 
 export const listBatchInternal = internalQuery({
   args: { cursor: v.union(v.string(), v.null()), count: v.number() },
@@ -111,7 +111,8 @@ export const listPage = query({
           ? 'error' as const
           : matchingSetups.some(state => state.pending) ? 'review' as const
             : matchingSetups.some(state => state.error) ? 'error' as const : undefined
-        return { ...row, attention }
+        const modelName = row.modelId ? (await ctx.db.get(row.modelId))?.name : undefined
+        return { ...row, attention, modelName }
       })),
     }
   },

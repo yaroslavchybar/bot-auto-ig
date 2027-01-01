@@ -1,3 +1,4 @@
+import { modelAction, modelMidnight } from '../../server/shared/modelSchedule'
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { query } from "../_generated/server";
@@ -94,7 +95,15 @@ function toRuntimeProfile(profile: Doc<'profiles'>) {
 	};
 }
 
-async function fetchRuntimeDetails(ctx: QueryCtx, profiles: Doc<'profiles'>[]) {
+async function fetchRuntimeDetails(ctx: QueryCtx, profiles: Doc<'profiles'>[], routine: Doc<'automations'>['routine']) {
+  const activity = routine?.activity ?? {}
+  const serviceOnly = activity.warmup_enabled === false
+  const nextActions = serviceOnly ? await Promise.all(profiles.map(async profile => {
+    const setup = await ctx.db.query('modelSetupStates').withIndex('by_profile', q => q.eq('profileId', profile._id)).first()
+    if (!setup || setup.modelId !== profile.modelId || setup.pending) return Number.MAX_SAFE_INTEGER
+    const next = modelAction({ ...setup, posts: setup.postSourceIds.length, lastPost: setup.postDates.at(-1) }, activity)
+    return next ? modelMidnight(next.date) : Number.MAX_SAFE_INTEGER
+  })) : []
 	const warmups: any[] = [];
 	const progresses: any[] = [];
     const accounts: any[] = [];
@@ -127,8 +136,8 @@ async function fetchRuntimeDetails(ctx: QueryCtx, profiles: Doc<'profiles'>[]) {
         })),
 		warmups: profiles.map((profile: any, index: number) => ({
 			profileId: profile._id,
-			nextRunAt: warmups[index]?.nextRunAt ?? 0,
-      ...(warmups[index] ? {
+			nextRunAt: nextActions[index] ?? warmups[index]?.nextRunAt ?? 0,
+      ...(!serviceOnly && warmups[index] ? {
         date: warmups[index].date,
         todayMinutes: warmups[index].todayMinutes,
         minutesUsedToday: warmups[index].minutesUsedToday ?? 0,
@@ -170,7 +179,7 @@ export const runtimeSnapshot = query({
 		}
 		const profiles = [...seen.values()].sort((a, b) => String(a._id).localeCompare(String(b._id))).slice(0, MAX_RUNTIME_PROFILES);
 		if (seen.size > profiles.length) truncated = true;
-		const details = await fetchRuntimeDetails(ctx, profiles);
+		const details = await fetchRuntimeDetails(ctx, profiles, automation.routine);
 		return {
 			automation: {
 				status: automation.status,
@@ -201,7 +210,7 @@ export const runtimeListPageInternal = internalQuery({
 			.query("profiles")
 			.withIndex("by_model", (q) => q.eq("modelId", args.modelId as unknown as Id<"models">))
 			.paginate({ cursor: args.cursor ?? null, numItems: MAX_RUNTIME_PROFILES });
-		const details = await fetchRuntimeDetails(ctx, page.page);
+		const details = await fetchRuntimeDetails(ctx, page.page, automation.routine);
 		return {
 			automation: {
 				status: automation.status,

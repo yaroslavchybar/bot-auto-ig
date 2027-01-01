@@ -6,12 +6,17 @@ import { ModelContentPanel } from './components/ModelContentPanel'
 import { ModelIdentityPanel } from './components/ModelIdentityPanel'
 import { ModelProfilesPanel } from './components/ModelProfilesPanel'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Plus } from 'lucide-react'
+import { ChevronRight, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useModelsPage } from './hooks/useModelsPage'
-import { useState } from 'react'
+import { useParams, useNavigate, Navigate, Link } from '@/lib/router'
+import { useFleet } from './hooks/useFleet'
+import { ModelOverview } from './components/ModelOverview'
+import { ModelRun } from './components/ModelRun'
+import { ModelAutomation } from '../automations/components/ModelAutomation'
+import type { Model } from './types'
 import { createPortal } from 'react-dom'
-import { useHeaderToolbarSlot } from '@/components/layout/useHeaderSlot'
+import { useHeaderSlot, useHeaderToolbarSlot } from '@/components/layout/useHeaderSlot'
 
 export function ModelsPage() {
   return (
@@ -22,111 +27,124 @@ export function ModelsPage() {
 }
 
 function ModelsPageContent() {
+  const { modelId, tab = 'overview' } = useParams()
+  const navigate = useNavigate()
   const state = useModelsPage()
-  const [contentModelId, setContentModelId] = useState<string | null>(null)
-  const [detailTab, setDetailTab] = useState<'content' | 'names' | 'profiles'>('content')
-  const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set(['content']))
-  const contentModel = state.models.find((model) => model.id === contentModelId)
-
+  const model = state.models.find((item) => item.id === modelId)
+  if (modelId) {
+    if (state.loading) return <p className="p-6 text-sm text-muted-copy">Loading model…</p>
+    if (!model) return <Navigate to="/models" replace />
+    return <Workspace key={model.id} model={model} models={state.models} tab={tab} />
+  }
   return (
-    <div className="relative flex h-full flex-col bg-shell text-ink">
+    <div className="flex h-full flex-col bg-shell text-ink">
       <ListsHeader loading={state.loading} saving={state.saving} onCreate={state.handleCreate} />
-
-      <div className="relative z-10 flex-1 overflow-auto px-4 pt-2 pb-4 md:px-6 md:pt-3 md:pb-6">
-        <div className="mx-auto max-w-[2000px]">
+      <div className="flex-1 overflow-auto p-4 md:p-6">
+        <div className="mx-auto max-w-[1680px]">
           <ModelsList
             models={state.models}
             loading={state.loading}
-            onOpenContent={(model) => {
-              setContentModelId(model.id)
-              setDetailTab('content')
-              setVisitedTabs(new Set(['content']))
-            }}
-            onEdit={(model) => {
-              setContentModelId(model.id)
-              setDetailTab('names')
-              setVisitedTabs(new Set(['names']))
-            }}
+            onOpenContent={(model) => navigate('/models/' + model.id)}
+            onEdit={(model) => navigate('/models/' + model.id + '/settings')}
             onDelete={state.handleDeleteClick}
           />
         </div>
       </div>
-
       <ModelsDialogs state={state} />
-      <Dialog
-        open={Boolean(contentModel)}
-        onOpenChange={(open) => {
-          if (!open) setContentModelId(null)
-        }}
-      >
-        <DialogContent className="flex h-[min(90vh,760px)] flex-col gap-0 overflow-hidden border-line bg-panel p-0 text-ink sm:max-w-[860px]">
-          <DialogHeader className="shrink-0 p-5 pr-10 pb-0 sm:px-6">
-            <DialogTitle className="page-title-gradient">{contentModel?.name}</DialogTitle>
-          </DialogHeader>
-          <div
-            role="tablist"
-            aria-label="Model details"
-            className="flex shrink-0 gap-1 overflow-x-auto border-b border-line-soft px-5 pt-3 sm:px-6"
-          >
-            {(
-              [
-                { id: 'content', label: 'Content bank' },
-                { id: 'names', label: 'Usernames & full names' },
-                { id: 'profiles', label: 'Profiles' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={detailTab === tab.id}
-                onClick={() => {
-                  setDetailTab(tab.id)
-                  setVisitedTabs((tabs) => new Set([...tabs, tab.id]))
-                }}
-                className={`shrink-0 px-3 py-2 text-sm font-medium ${
-                  detailTab === tab.id
-                    ? 'border-b-2 border-ink text-ink'
-                    : 'text-subtle-copy hover:text-ink'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-          {contentModel && (
-            <>
-              {visitedTabs.has('content') && (
-                <div
-                  role="tabpanel"
-                  hidden={detailTab !== 'content'}
-                  className="min-h-0 flex-1 overflow-hidden"
-                >
-                  <ModelContentPanel key={contentModel.id} model={contentModel} />
-                </div>
-              )}
-              {visitedTabs.has('names') && (
-                <div
-                  role="tabpanel"
-                  hidden={detailTab !== 'names'}
-                  className="min-h-0 flex-1 overflow-hidden"
-                >
-                  <ModelIdentityPanel key={contentModel.id} model={contentModel} />
-                </div>
-              )}
-              {visitedTabs.has('profiles') && (
-                <div
-                  role="tabpanel"
-                  hidden={detailTab !== 'profiles'}
-                  className="min-h-0 flex-1 overflow-hidden"
-                >
-                  <ModelProfilesPanel model={contentModel} active={detailTab === 'profiles'} />
-                </div>
-              )}
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+    </div>
+  )
+}
+
+const tabs = [
+  ['overview', 'Overview'],
+  ['profiles', 'Profiles'],
+  ['content', 'Content bank'],
+  ['automation', 'Automation'],
+  ['settings', 'Settings'],
+] as const
+
+function Workspace({ model, models, tab }: { model: Model; models: Model[]; tab: string }) {
+  const headerSlot = useHeaderSlot('model-header-slot')
+  const fleet = useFleet(model.id, tab === 'overview' || tab === 'profiles')
+  const group = fleet.group(model.id)
+  const base = '/models/' + model.id
+  if (!tabs.some(([key]) => key === tab)) return <Navigate to={base} replace />
+  const navigation = (
+    <nav aria-label="Model" className="flex min-w-0 gap-0.5 overflow-x-auto text-[13px]">
+      {tabs.map(([key, label]) => (
+        <Link
+          key={key}
+          to={base + '/' + key}
+          className={
+            'shrink-0 rounded-md px-3 py-1.5 font-medium transition-colors ' +
+            (tab === key
+              ? 'bg-panel-selected text-ink'
+              : 'text-muted-copy hover:bg-panel-hover hover:text-ink')
+          }
+        >
+          {label}
+        </Link>
+      ))}
+    </nav>
+  )
+  const header = (
+    <div className="flex w-full min-w-0 items-center justify-between gap-2">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <Link to="/models" className="shrink-0 text-sm text-muted-copy hover:text-ink">
+          Models
+        </Link>
+        <ChevronRight className="size-3.5 shrink-0 text-subtle-copy" />
+        <h1 className="max-w-48 truncate text-sm font-semibold">{model.name}</h1>
+      </div>
+      <div className="hidden min-w-0 lg:block">{navigation}</div>
+      <ModelRun
+        id={model.id}
+        automation={group.automation}
+        disabled={fleet.loading && !group.automation}
+        editing={tab === 'automation'}
+      />
+    </div>
+  )
+  return (
+    <div className="flex h-full flex-col text-ink">
+      {headerSlot ? (
+        createPortal(header, headerSlot)
+      ) : (
+        <header className="px-4 py-2">{header}</header>
+      )}
+      <div className="shrink-0 border-b border-line-soft px-2 py-1 lg:hidden">{navigation}</div>
+      <div className="min-h-0 flex-1">
+        {tab === 'overview' && (
+          <ModelOverview
+            model={model}
+            models={models}
+            group={group}
+            loading={fleet.loading}
+            now={fleet.now}
+          />
+        )}
+        {tab === 'profiles' && (
+          <ModelProfilesPanel
+            now={fleet.now}
+            model={model}
+            models={models}
+            group={group}
+            loading={fleet.loading}
+          />
+        )}
+        {tab === 'content' && <ModelContentPanel model={model} />}
+        {tab === 'settings' && <ModelIdentityPanel model={model} />}
+        {tab === 'automation' &&
+          (fleet.loading && !group.automation ? (
+            <p className="p-6">Loading…</p>
+          ) : (
+            <ModelAutomation
+              key={group.automation?._id ?? 'new'}
+              automation={group.automation}
+              model={model}
+            />
+          ))}
+      </div>
     </div>
   )
 }
@@ -180,7 +198,7 @@ function ModelsDialogs({ state }: { state: ReturnType<typeof useModelsPage> }) {
         <ConfirmDeleteDialog
           open={Boolean(state.deleteModelTarget)}
           title="Delete Model?"
-          entityLabel=""
+          entityLabel="Removes content and automation. Profiles stay unassigned."
           itemName={state.deleteModelTarget.name}
           confirmLabel="Delete Model"
           saving={state.saving}

@@ -12,7 +12,7 @@ test('runtime expansion uses the latest duplicate rows', async () => {
   assert.equal(result.warmups?.[0].nextRunAt, 50)
 })
 
-for (const kind of ['missing page', 'missing cursor', 'repeated cursor', 'cursor cycle', 'page limit'] as const) {
+for (const kind of ['missing page', 'missing cursor', 'repeated cursor', 'cursor cycle', 'empty pages'] as const) {
   test(`runtime expansion rejects ${kind} instead of reporting a complete snapshot`, async () => {
     let pages = 0
     const fetch = async () => {
@@ -25,3 +25,11 @@ for (const kind of ['missing page', 'missing cursor', 'repeated cursor', 'cursor
     assert.ok(pages <= 500)
   })
 }
+
+test('models can span more than 500 runtime pages', async () => {
+  let count = 0
+  const snapshot = await loadFullRuntimeSnapshot('a', ['m'], null, async () => ({
+    profiles: [{ id: String(++count) }], isDone: count === 501, nextCursor: String(count),
+  }))
+  assert.equal(snapshot.profiles?.length, 501)
+})

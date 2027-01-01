@@ -17,8 +17,8 @@ export async function loadFullRuntimeSnapshot(
   for (const listId of modelIds.map(String)) {
     let cursor: string | null | undefined = null
     const cursors = new Set<string>()
-    let complete = false
-    for (let pageNumber = 0; pageNumber < 500; pageNumber++) {
+    let emptyPages = 0
+    for (;;) {
       const page = await fetchPage(automationId, listId, cursor ?? undefined)
       if (!page) throw new Error('Runtime page is unavailable')
       for (const profile of page.profiles ?? []) {
@@ -33,12 +33,13 @@ export async function loadFullRuntimeSnapshot(
         const id = String(row.profileId)
         if (id) progress.set(id, row)
       }
-      if (page.isDone) { complete = true; break }
+      if (page.isDone) break
+      emptyPages = page.profiles?.length ? 0 : emptyPages + 1
+      if (emptyPages > 5) throw new Error('Runtime pagination stopped returning profiles')
       if (!page.nextCursor || cursors.has(page.nextCursor)) throw new Error('Runtime pagination cursor is missing or repeated')
       cursors.add(page.nextCursor)
       cursor = page.nextCursor
     }
-    if (!complete) throw new Error('Runtime pagination exceeded the page limit')
   }
   return {
     automation: base.automation,

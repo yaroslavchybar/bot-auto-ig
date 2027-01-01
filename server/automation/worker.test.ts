@@ -38,9 +38,9 @@ function fixture() {
   }
   return {
     profile, snapshot, opened, closed, issues, deps,
-    run: (overrides: Partial<WorkerDependencies> = {}) => runAutomation({
+    run: (overrides: Partial<WorkerDependencies> = {}, activity: Record<string, boolean> = {}) => runAutomation({
       automationId: 'automation',
-      automation: { modelIds: ['model'], routine: { activity: {}, headless: true } },
+      automation: { modelIds: ['model'], routine: { activity, headless: true } },
     }, { ...deps, ...overrides }),
     restore: () => { globalThis.fetch = originalFetch },
     subscriptions: () => unsubscribed,
@@ -132,4 +132,19 @@ test('a runtime subscription failure closes the current profile and stops the qu
     assert.deepEqual(s.opened, ['first'])
     assert.deepEqual(s.closed, s.opened)
   } finally { s.restore() }
+})
+
+test('model switches isolate browsing, setup and posting', async () => {
+  for (const enabled of ['warmup', 'setup', 'posting']) {
+    const s = fixture()
+    const calls: string[] = []
+    try {
+      await s.run({
+        runSession: async () => { calls.push('warmup'); return false },
+        setupModel: async () => { calls.push('setup'); return false },
+        postModelUpdate: async () => { calls.push('posting'); return false },
+      }, { warmup_enabled: enabled === 'warmup', setup_enabled: enabled === 'setup', posting_enabled: enabled === 'posting' })
+      assert.deepEqual(calls, [enabled, enabled])
+    } finally { s.restore() }
+  }
 })

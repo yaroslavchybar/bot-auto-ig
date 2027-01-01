@@ -1,3 +1,4 @@
+import { PublicationHistory } from './PublicationHistory'
 import { useModelContent } from '../hooks/useModelContent'
 import { useState } from 'react'
 import { CircleAlert, Images, Layers, RefreshCw, Trash2, Upload, UserRound } from 'lucide-react'
@@ -13,10 +14,11 @@ const kinds = [
   { kind: 'avatars' as const, label: 'Avatars', icon: UserRound },
 ]
 
-export function ModelContentPanel({ model }: { model: Model }) {
+export function ModelContentPanel({ model, compact = false }: { model: Model; compact?: boolean }) {
   const { items, loading, error: loadError, reload } = useModelContent(model.id)
   const [busy, setBusy] = useState(false)
   const [generatingId, setGeneratingId] = useState<string | null>(null)
+  const [history, setHistory] = useState<ModelContentItem | null>(null)
   const [viewer, setViewer] = useState<ModelContentItem | null>(null)
   const [deleting, setDeleting] = useState<ModelContentItem | null>(null)
   const [deleteSaving, setDeleteSaving] = useState(false)
@@ -24,15 +26,25 @@ export function ModelContentPanel({ model }: { model: Model }) {
   const [error, setError] = useState('')
   const contentPath = `/api/ig-accounts/models/${encodeURIComponent(model.id)}/content`
 
-  async function upload(kind: 'posts' | 'avatars', file: File) {
-    if (busy) return
+  async function upload(kind: 'posts' | 'avatars', files: File[]) {
+    if (busy || !files.length) return
     setBusy(true)
     setError('')
     try {
-      await apiFetch(`${contentPath}/${kind}?name=${encodeURIComponent(file.name)}`, {
-        method: 'POST',
-        body: file,
-      })
+      const failed: string[] = []
+      for (const file of files) {
+        try {
+          await apiFetch(`${contentPath}/${kind}?name=${encodeURIComponent(file.name)}`, {
+            method: 'POST',
+            body: file,
+          })
+        } catch (cause) {
+          failed.push(
+            file.name + ' · ' + (cause instanceof Error ? cause.message : 'Upload failed'),
+          )
+        }
+      }
+      if (failed.length) setError(failed.join(', '))
       await reload()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -76,41 +88,42 @@ export function ModelContentPanel({ model }: { model: Model }) {
   }
 
   return (
-    <div className="h-full min-h-0 overflow-y-auto p-5 sm:p-6">
-      <div className="mb-5 flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="text-xs text-subtle-copy">{model.name}</p>
-          <p className="mt-1 text-sm text-subtle-copy">
-            Upload an image, then generate 50 copies for this model's accounts.
-          </p>
-        </div>
-        {kinds.map(({ kind }) => (
-          <Button
-            key={kind}
-            variant="outline"
-            disabled={busy}
-            className="button-panel font-medium"
-            asChild
-          >
-            <label className="cursor-pointer focus-within:ring-2 focus-within:ring-ring/60">
-              <Upload className="h-3.5 w-3.5" />
-              {busy ? 'Processing...' : `Upload ${kind === 'posts' ? 'post' : 'avatar'}`}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="sr-only"
-                disabled={busy}
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  e.target.value = ''
-                  if (file) void upload(kind, file)
-                }}
-              />
-            </label>
-          </Button>
-        ))}
+    <div className={compact ? 'p-4' : 'h-full min-h-0 overflow-y-auto p-4'}>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <h2 className="mr-auto text-sm font-semibold">{busy ? 'Uploading…' : 'Content bank'}</h2>
+        {!compact &&
+          kinds.map(({ kind }) => (
+            <Button
+              key={kind}
+              variant="outline"
+              disabled={busy}
+              size="sm"
+              className="button-panel font-medium"
+              asChild
+            >
+              <label className="cursor-pointer focus-within:ring-2 focus-within:ring-ring/60">
+                <Upload className="h-3.5 w-3.5" />
+                {busy ? 'Uploading…' : `Upload ${kind === 'posts' ? 'post' : 'avatar'}`}
+                <input
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  disabled={busy}
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files ?? [])
+                    e.target.value = ''
+                    void upload(kind, files)
+                  }}
+                />
+              </label>
+            </Button>
+          ))}
       </div>
 
+      {history && (
+        <PublicationHistory model={model} item={history} onClose={() => setHistory(null)} />
+      )}
       {(error || loadError) && (
         <div
           role="alert"
@@ -129,6 +142,35 @@ export function ModelContentPanel({ model }: { model: Model }) {
         <div className="flex items-center justify-center gap-2 p-6 text-sm text-muted-foreground">
           <RefreshCw className="h-4 w-4" /> Loading content...
         </div>
+      ) : compact ? (
+        <div className="grid grid-cols-2 gap-3">
+          {kinds.map(({ kind, icon: Icon }) => (
+            <label
+              key={kind}
+              className="flex cursor-pointer flex-wrap items-center justify-center gap-2 rounded-lg border border-dashed border-line bg-panel-subtle px-3 py-5 text-xs text-muted-copy focus-within:ring-2 hover:border-line-strong hover:text-ink"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault()
+                void upload(kind, Array.from(e.dataTransfer.files))
+              }}
+            >
+              <Icon className="size-4" />
+              {kind === 'posts' ? 'Upload posts' : 'Upload avatars'}
+              <input
+                className="sr-only"
+                type="file"
+                multiple
+                accept="image/jpeg,image/png,image/webp"
+                disabled={busy}
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? [])
+                  e.target.value = ''
+                  void upload(kind, files)
+                }}
+              />
+            </label>
+          ))}
+        </div>
       ) : (
         <div className="space-y-6">
           {kinds.map(({ kind, label, icon: Icon }) => {
@@ -138,7 +180,14 @@ export function ModelContentPanel({ model }: { model: Model }) {
                 <div className="mb-3 flex items-center gap-2">
                   <Icon className="h-4 w-4 text-copy" />
                   <h3 className="text-sm font-semibold text-copy">{label}</h3>
-                  <span className="text-xs text-subtle-copy">{rows.length}</span>
+                  <span className="text-xs text-subtle-copy">
+                    {rows.length} ·{' '}
+                    {rows.reduce(
+                      (sum, row) => sum + Math.max(0, row.variantCount - row.usedCount),
+                      0,
+                    )}{' '}
+                    unassigned copies
+                  </span>
                 </div>
                 {rows.length === 0 ? (
                   <p className="rounded-xl border-2 border-dashed border-line-soft px-3 py-8 text-center text-sm text-subtle-copy">
@@ -219,9 +268,17 @@ export function ModelContentPanel({ model }: { model: Model }) {
                               {generating
                                 ? 'Generating copies...'
                                 : hasCopies
-                                  ? `${item.usedCount}/${item.variantCount} used`
+                                  ? `${item.usedCount}/${item.variantCount} assigned`
                                   : 'No copies yet'}
                             </p>
+                            {kind === 'posts' && (
+                              <button
+                                className="mt-1 text-xs brand-link"
+                                onClick={() => setHistory(item)}
+                              >
+                                Publication history
+                              </button>
+                            )}
                           </div>
                         </div>
                       )

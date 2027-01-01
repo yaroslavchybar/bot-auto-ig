@@ -1,3 +1,4 @@
+import { modelAction, modelDay } from '../server/shared/modelSchedule'
 import { v } from 'convex/values'
 import { internalMutation, internalQuery } from './_generated/server'
 import { DomainError } from './errors'
@@ -6,8 +7,15 @@ import { randomInRange, warmupPostRange } from './routinePolicy'
 
 export const modelSetupByProfile = internalQuery({
   args: { profileId: v.id('profiles') },
-  handler: (ctx, { profileId }) => ctx.db.query('modelSetupStates')
-    .withIndex('by_profile', q => q.eq('profileId', profileId)).first(),
+  handler: async (ctx, { profileId }) => {
+    const state = await ctx.db.query('modelSetupStates')
+      .withIndex('by_profile', q => q.eq('profileId', profileId)).first()
+    if (!state) return null
+    const activity = (await modelRoutine(ctx, state.modelId))?.activity ?? {}
+    const next = modelAction({ ...state, posts: state.postSourceIds.length, lastPost: state.postDates.at(-1) }, activity)
+    return { ...state, setupEnabled: activity.setup_enabled !== false,
+      postingDue: next?.name === 'Publish photo' && next.date <= modelDay(Date.now()) }
+  },
 })
 
 export const modelSetupListInternal = internalQuery({
@@ -33,14 +41,21 @@ export const modelSetupEnrollInternal = internalMutation({
         'CONFLICT',
         'Resolve the pending model setup action before changing models',
       )
+    if (existing?.postSourceIds.length) {
+      await ctx.db.insert('modelPostHistory', { modelId: existing.modelId, profileId,
+        postSourceIds: existing.postSourceIds, postDates: existing.postDates })
+    }
+    const history = await ctx.db.query('modelPostHistory').withIndex('by_profile', q =>
+      q.eq('profileId', profileId).eq('modelId', modelId)).unique()
+    if (history) await ctx.db.delete(history._id)
     const postTarget = randomInRange(warmupPostRange(await modelRoutine(ctx, modelId)))
     const progress = {
       profileId,
       modelId,
       startedAt: Math.ceil(startedAt),
       postTarget,
-      postSourceIds: [],
-      postDates: [],
+      postSourceIds: history?.postSourceIds ?? [],
+      postDates: history?.postDates ?? [],
     }
     if (existing) {
       await ctx.db.replace(existing._id, progress)

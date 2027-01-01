@@ -26,6 +26,8 @@ export default defineSchema({
   models: defineTable({
     name: v.string(),
     baseFullName: v.optional(v.string()),
+    pauseNewProfiles: v.optional(v.boolean()),
+    defaultOs: v.optional(v.union(v.literal('windows'), v.literal('macos'))),
     fullNameVariations: v.optional(v.array(v.string())),
     usernames: v.optional(v.array(v.string())),
     contentKey: v.optional(v.string()),
@@ -71,6 +73,10 @@ export default defineSchema({
     .index('by_status', ['status'])
     .index('by_profile', ['profileId']),
 
+  modelPostHistory: defineTable({
+    profileId: v.id('profiles'), modelId: v.id('models'),
+    postSourceIds: v.array(v.string()), postDates: v.array(v.string()),
+  }).index('by_profile', ['profileId', 'modelId']).index('by_model', ['modelId']),
   modelSetupStates: defineTable({
     ...retired.modelSetupStates,
     profileId: v.id('profiles'),

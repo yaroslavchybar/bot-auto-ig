@@ -1,4 +1,6 @@
 export type Profile = {
+  modelId?: string
+  modelName?: string
   attention?: 'error' | 'review'
   paused?: boolean
   igLoggedIn?: boolean

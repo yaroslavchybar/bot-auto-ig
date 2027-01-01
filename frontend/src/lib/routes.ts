@@ -10,27 +10,15 @@ const ModelsPage = lazy(() =>
 const ProfilesPage = lazy(() =>
   import('@/features/profiles/ProfilesPage').then((module) => ({ default: module.ProfilesPage })),
 )
-const ProxiesPage = lazy(() =>
-  import('@/features/proxies/ProxiesPage').then((module) => ({ default: module.ProxiesPage })),
-)
+const ResourcesPage = lazy(() => import('@/features/ResourcesPage'))
 const VncPage = lazy(() =>
   import('@/features/vnc/VncPage').then((module) => ({ default: module.VncPage })),
 )
 const VncSessionPage = lazy(() =>
   import('@/features/vnc/VncSessionPage').then((module) => ({ default: module.VncSessionPage })),
 )
-const AutomationsPage = lazy(() =>
-  import('@/features/automations/AutomationsPage').then((module) => ({
-    default: module.AutomationsPage,
-  })),
-)
 const LoginPage = lazy(() =>
   import('@/pages/LoginPage').then((module) => ({ default: module.LoginPage })),
-)
-const IgAccountsPage = lazy(() =>
-  import('@/features/ig-accounts/IgAccountsPage').then((module) => ({
-    default: module.IgAccountsPage,
-  })),
 )
 import type { NavId } from '@/components/layout/app-sidebar'
 
@@ -41,12 +29,13 @@ export type RouteMeta = {
 }
 
 export const ROUTE_META: Record<string, RouteMeta> = {
-  '/analytics': { Page: AnalyticsPage, breadcrumb: 'Analytics', navId: 'analytics' },
-  '/profiles': { Page: ProfilesPage, breadcrumb: 'Profiles Manager', navId: 'profiles' },
-  '/automations': { Page: AutomationsPage, breadcrumb: 'Automations', navId: 'automations' },
-  '/ig-accounts': { Page: IgAccountsPage, breadcrumb: 'IG Accounts', navId: 'ig_accounts' },
+  '/dashboard': { Page: AnalyticsPage, breadcrumb: 'Dashboard', navId: 'dashboard' },
   '/models': { Page: ModelsPage, breadcrumb: 'Models', navId: 'models' },
-  '/proxies': { Page: ProxiesPage, breadcrumb: 'Proxies', navId: 'proxies' },
+  '/models/:modelId': { Page: ModelsPage, breadcrumb: 'Models', navId: 'models' },
+  '/models/:modelId/:tab': { Page: ModelsPage, breadcrumb: 'Models', navId: 'models' },
+  '/profiles': { Page: ProfilesPage, breadcrumb: 'Profiles', navId: 'profiles' },
+  '/resources': { Page: ResourcesPage, breadcrumb: 'Resources', navId: 'resources' },
+  '/resources/proxies': { Page: ResourcesPage, breadcrumb: 'Resources', navId: 'resources' },
   '/vnc': { Page: VncPage, breadcrumb: 'Browser View', navId: 'vnc' },
   '/vnc/session/:automationId/:profileName': {
     Page: VncSessionPage,

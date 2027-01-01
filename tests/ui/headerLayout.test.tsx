@@ -31,9 +31,9 @@ afterEach(async () => {
 
 test.each([
   ['profiles', 'profiles-header-slot'],
-  ['ig-accounts', 'ig-accounts-header-slot'],
-  ['proxies', 'proxies-header-slot'],
-  ['automations', 'automations-header-slot'],
+  ['resources', 'ig-accounts-header-slot'],
+  ['resources/proxies', 'proxies-header-slot'],
+  ['dashboard', 'analytics-header-slot'],
   ['models', 'models-header-slot'],
 ])('header for /%s/ retains its slot and section navigation', async (page, id) => {
   view = mount()
@@ -44,5 +44,5 @@ test.each([
   )
   expect(view.container.querySelector(`#${id}`)).not.toBeNull()
   const sections = view.container.querySelector('nav[aria-label$="sections"]')
-  if (page === 'proxies') expect(sections).toBeNull()
+  if (page === 'resources/proxies') expect(sections).toBeNull()
 })

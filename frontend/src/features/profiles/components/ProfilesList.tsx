@@ -38,7 +38,7 @@ import {
 } from 'lucide-react'
 import type { Profile } from '../types'
 import { cn } from '@/lib/utils'
-import { useNavigate } from '@/lib/router'
+import { Link as RouterLink, useNavigate } from '@/lib/router'
 import { IgLoginStatus } from './IgStateToggles'
 
 interface ProfilesListProps {
@@ -157,7 +157,7 @@ function ProfileActionsMenu({
           <Pencil className="mr-2 h-4 w-4" /> Edit Configuration
         </DropdownMenuItem>
         <DropdownMenuItem
-          onClick={() => navigate(`/ig-accounts?profileId=${encodeURIComponent(profile.id)}`)}
+          onClick={() => navigate(`/resources?profileId=${encodeURIComponent(profile.id)}`)}
           className="cursor-pointer hover:bg-panel-hover focus:bg-panel-hover"
         >
           <Link className="mr-2 h-4 w-4" /> Connect IG credential
@@ -172,6 +172,12 @@ function ProfileActionsMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   )
+}
+
+function ModelLabel({ profile }: { profile: Profile }) {
+  return profile.modelId ? <RouterLink className="text-xs text-muted-copy hover:underline" to={'/models/' + profile.modelId}>
+    {profile.modelName ?? 'Model'}
+  </RouterLink> : <span className="text-xs text-subtle-copy">Unassigned</span>
 }
 
 function ProfileMobileCard({
@@ -197,6 +203,7 @@ function ProfileMobileCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-base font-semibold text-ink">{profile.name}</h3>
+          <ModelLabel profile={profile} />
         </div>
         <div className="flex items-center gap-2" onClick={(event) => event.stopPropagation()}>
           <ProfileDetailsButton profile={profile} onDetails={onDetails} />
@@ -299,6 +306,7 @@ function ProfileDesktopRow({
       <TableCell className="pl-4 font-medium">
         <div className="flex flex-col gap-0.5">
           <span className="truncate text-ink">{profile.name}</span>
+          <ModelLabel profile={profile} />
         </div>
       </TableCell>
       <TableCell>

@@ -14,14 +14,18 @@ import {
 } from '@/components/ui/select'
 
 export function BatchCreateForm({
+  fixedModelId,
+  inline,
   onCreated,
   onCancel,
 }: {
+  fixedModelId?: string
+  inline?: boolean
   onCreated: () => void | Promise<void>
   onCancel: () => void
 }) {
-  const models = useQuery(api.models.list, {})
-  const [modelId, setModelId] = useState('')
+  const models = useQuery(api.models.list, fixedModelId ? 'skip' : {})
+  const [modelId, setModelId] = useState(fixedModelId ?? '')
   const [count, setCount] = useState(1)
   const [available, setAvailable] = useState<number | null>(null)
   const [availableCapped, setAvailableCapped] = useState(false)
@@ -39,12 +43,12 @@ export function BatchCreateForm({
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setAvailable(null)
+        if (!controller.signal.aborted) setError('Could not check available accounts')
       })
     return () => controller.abort()
   }, [])
   const overAvailable = available !== null && count > available
-  const invalidCount = count < 1 || count > 100
+  const invalidCount = !Number.isInteger(count) || count < 1 || count > 100
   async function create() {
     if (!modelId || invalidCount || overAvailable || busy) return
     setBusy(true)
@@ -62,42 +66,90 @@ export function BatchCreateForm({
       setBusy(false)
     }
   }
+  if (inline)
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void create()
+        }}
+        className="space-y-2"
+      >
+        <div className="flex items-center gap-2">
+          <Input
+            type="number"
+            aria-label="New profiles"
+            className="h-8 w-20 bg-field"
+            value={count || ''}
+            min={1}
+            max={100}
+            disabled={busy}
+            onChange={(e) => setCount(Number(e.target.value))}
+          />
+          <Button
+            size="sm"
+            className="brand-button"
+            disabled={busy || !modelId || invalidCount || overAvailable}
+          >
+            {busy ? 'Creating…' : 'Create profiles'}
+          </Button>
+        </div>
+        <p className="text-xs text-muted-copy">
+          {available === null
+            ? error
+              ? 'Accounts unavailable'
+              : 'Checking accounts…'
+            : available +
+              (availableCapped ? '+' : '') +
+              (available === 1 ? ' account available' : ' accounts available')}{' '}
+          · Automatic proxy
+        </p>
+        {overAvailable && <p className="text-xs text-status-warning">More accounts required</p>}
+        {error && (
+          <p role="alert" className="text-xs text-status-danger">
+            {error}
+          </p>
+        )}
+      </form>
+    )
   return (
     <div className="flex flex-col">
       <div className="grid gap-5 pb-2">
         <p className="text-sm text-subtle-copy">
-          Each profile gets an unused Instagram account and a saved proxy. Sign in manually,
-          then mark the profile as logged in.
+          Each profile gets an unused Instagram account and a saved proxy. Sign in manually, then
+          mark the profile as logged in.
         </p>
-        <div className="grid gap-1.5">
-          <Label
-            htmlFor="batch-model"
-            className="text-xs font-semibold tracking-wider text-muted-copy uppercase"
-          >
-            Model
-          </Label>
-          <Select value={modelId} onValueChange={setModelId} disabled={busy}>
-            <SelectTrigger
-              id="batch-model"
-              className="h-9 brand-focus border-line bg-field text-ink"
+        {!fixedModelId && (
+          <div className="grid gap-1.5">
+            <Label
+              htmlFor="batch-model"
+              className="text-xs font-semibold tracking-wider text-muted-copy uppercase"
             >
-              <SelectValue
-                placeholder={models === undefined ? 'Loading models...' : 'Choose model'}
-              />
-            </SelectTrigger>
-            <SelectContent className="panel-dropdown">
-              {models?.map((model) => (
-                <SelectItem
-                  key={model._id}
-                  value={model._id}
-                  className="cursor-pointer focus:bg-panel-hover focus:text-ink"
-                >
-                  {model.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+              Model
+            </Label>
+            <Select value={modelId} onValueChange={setModelId} disabled={busy}>
+              <SelectTrigger
+                id="batch-model"
+                className="h-9 brand-focus border-line bg-field text-ink"
+              >
+                <SelectValue
+                  placeholder={models === undefined ? 'Loading models...' : 'Choose model'}
+                />
+              </SelectTrigger>
+              <SelectContent className="panel-dropdown">
+                {models?.map((model) => (
+                  <SelectItem
+                    key={model._id}
+                    value={model._id}
+                    className="cursor-pointer focus:bg-panel-hover focus:text-ink"
+                  >
+                    {model.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         <div className="grid gap-1.5">
           <Label
             htmlFor="batch-count"

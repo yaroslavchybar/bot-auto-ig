@@ -6,6 +6,7 @@ export function mapProfileRecord(
     Doc<'profiles'>,
     | '_id'
     | 'name'
+    | 'modelId'
     | 'proxy'
     | 'proxyType'
     | 'fingerprintOs'
@@ -17,13 +18,15 @@ export function mapProfileRecord(
     | 'unreadChatCount'
     | 'unreadChatsCheckedAt'
     | 'cookiesJson'
-  > & { attention?: Profile['attention'] },
+  > & { modelName?: string; attention?: Profile['attention'] },
   options?: { includeCookies?: boolean },
 ): Profile {
   return {
     id: record._id,
     attention: record.attention,
     name: record.name,
+    modelId: record.modelId,
+    modelName: record.modelName,
     proxy: record.proxy,
     proxyType: record.proxyType,
     fingerprintOs: record.fingerprintOs,

@@ -71,14 +71,21 @@ export function navigate(to: string, options?: NavigateOptions) {
   window.dispatchEvent(new PopStateEvent('popstate'))
 }
 
-const DEFAULT_ROUTE = '/profiles'
+const redirects: Record<string, string> = {
+  '/analytics': '/dashboard',
+  '/proxies': '/resources/proxies',
+  '/ig-accounts': '/resources',
+  '/automations': '/models',
+}
 
 export function normalizeLocation() {
-  if (window.location.pathname === '/') {
+  const { pathname, search } = window.location
+  const path = pathname === '/' ? (new URLSearchParams(search).has('profile') ? '/profiles' : '/dashboard') : redirects[pathname.replace(/\/+$/, '')]
+  if (path) {
     window.history.replaceState(
       window.history.state,
       '',
-      DEFAULT_ROUTE + window.location.search + window.location.hash,
+      path + window.location.search + window.location.hash,
     )
   }
 }

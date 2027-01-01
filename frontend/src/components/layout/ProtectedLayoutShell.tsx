@@ -22,11 +22,10 @@ type ProtectedLayoutShellProps = {
 }
 
 const PAGE_HEADER_SLOT_IDS: Partial<Record<string, string>> = {
-  '/analytics': 'analytics-header-slot',
+  '/dashboard': 'analytics-header-slot',
   '/profiles': 'profiles-header-slot',
-  '/ig-accounts': 'ig-accounts-header-slot',
-  '/proxies': 'proxies-header-slot',
-  '/automations': 'automations-header-slot',
+  '/resources': 'ig-accounts-header-slot',
+  '/resources/proxies': 'proxies-header-slot',
   '/models': 'models-header-slot',
 }
 
@@ -46,7 +45,8 @@ export function ProtectedLayoutShell(props: ProtectedLayoutShellProps) {
 }
 
 function LayoutShell({ routeMeta, pathname, children }: ProtectedLayoutShellProps) {
-  const breadcrumb = routeMeta.breadcrumb ?? 'Profiles Manager'
+  const breadcrumb = routeMeta.breadcrumb ?? 'Profiles'
+  const modelOpen = pathname.startsWith('/models/')
   const showVncCount = pathname === '/vnc'
   const showVncSession = pathname.startsWith('/vnc/session/')
   const pageHeaderSlotId = PAGE_HEADER_SLOT_IDS[pathname]
@@ -60,10 +60,25 @@ function LayoutShell({ routeMeta, pathname, children }: ProtectedLayoutShellProp
       >
         <AppSidebar />
         <SidebarInset className="min-h-0 min-w-0 overflow-hidden bg-transparent">
-          <header className="relative z-10 flex h-16 shrink-0 items-center gap-2 border-b border-line-soft bg-panel-subtle group-has-[[data-collapsible=icon]]/sidebar-wrapper:h-12">
-            <div className={cn('flex min-w-0 items-center gap-2 px-4', showVncSession && 'flex-1')}>
+          <header
+            className={cn(
+              'relative z-10 flex shrink-0 items-center border-b border-line-soft bg-panel-subtle',
+              modelOpen
+                ? 'h-12'
+                : 'h-16 gap-2 group-has-[[data-collapsible=icon]]/sidebar-wrapper:h-12',
+            )}
+          >
+            <div
+              className={cn(
+                'flex min-w-0 items-center gap-2 px-4',
+                (showVncSession || modelOpen) && 'flex-1',
+                modelOpen && 'pr-0',
+              )}
+            >
               <SidebarTrigger className="-ml-1 size-8 text-muted-copy hover:text-ink md:hidden" />
-              {showVncSession ? (
+              {modelOpen ? (
+                <div id="model-header-slot" className="flex min-w-0 flex-1 items-center" />
+              ) : showVncSession ? (
                 <div id="vnc-session-header-slot" className="flex min-w-0 flex-1" />
               ) : (
                 <Breadcrumb className="min-w-0">

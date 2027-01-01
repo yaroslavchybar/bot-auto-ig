@@ -15,15 +15,18 @@ import { setSessionAppearance } from './actions/appearance.js'
 import { addLogContext } from '../shared/logger.js'
 import { withUiDiagnosticContext } from './actions/ui-diagnostics.js'
 
-export type SessionConfig = typeof defaults & {
-  watch_stories: boolean; warmup_topics: string[]; warmup_labels: string[]; browse_home_feed: boolean; scroll_reels: boolean; warmup_day?: number
+export type SessionConfig = typeof defaults & typeof browsingFlags & {
+  warmup_topics: string[]; warmup_labels: string[]; warmup_day?: number
 }
 
 export function sessionConfig(input: Record<string, unknown>): SessionConfig {
-  const config = { ...defaults, warmup_topics: warmupTopics(input.warmup_topics),
+  const config = { ...defaults, ...browsingFlags, warmup_topics: warmupTopics(input.warmup_topics),
     warmup_labels: warmupTopics(input.warmup_labels ?? input.warmup_topics),
-    browse_home_feed: typeof input.browse_home_feed === 'boolean' ? input.browse_home_feed : browsingFlags.browse_home_feed, scroll_reels: typeof input.scroll_reels === 'boolean' ? input.scroll_reels : browsingFlags.scroll_reels,
-    watch_stories: typeof input.watch_stories === 'boolean' ? input.watch_stories : browsingFlags.watch_stories }
+  }
+  for (const key of Object.keys(browsingFlags) as Array<keyof typeof browsingFlags>) {
+    const value = input[key]
+    if (typeof value === 'boolean') config[key] = value
+  }
   for (const key of Object.keys(defaults) as Array<keyof typeof defaults>) {
     const value = input[key]
     if (typeof value === 'number' && Number.isFinite(value)) config[key] = Math.max(0, value)
@@ -68,7 +71,7 @@ export async function runBrowsingSession(profileId: string, automationId: string
   addLogContext({ warmupDay: day, reservedMinutes: plan.minutes })
   config.warmup_day = day
   const daily = plan.activityPlan ?? warmupActivityPlan(day)
-  const eligible = day >= 2 && config.warmup_topics.length > 0
+  const eligible = config.engagement_enabled && day >= 2 && config.warmup_topics.length > 0
   const budget = new WarmupActivityBudget(eligible ? daily : { ...daily, likes: 0, follows: 0, saves: 0, comments: 0 }, plan.activityUsed)
   let reason: SessionResult['reason'] = 'stopped', minutes = 0
   try {

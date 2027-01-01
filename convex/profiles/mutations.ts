@@ -72,7 +72,8 @@ export const createForModelInternal = internalMutation({
   args: { modelId: v.id('models'), accounts: v.array(v.object({ id: v.id('igAccounts'), username: v.string() })) },
   handler: async (ctx, { modelId, accounts }) => {
     const usernames = accounts.map(account => account.username);
-    if (!await ctx.db.get(modelId)) throw new DomainError('NOT_FOUND', 'Model not found');
+    const model = await ctx.db.get(modelId)
+    if (!model) throw new DomainError('NOT_FOUND', 'Model not found');
     if (!usernames.length || usernames.length > 100) throw new DomainError('VALIDATION', 'Create 1–100 profiles');
     if (new Set(accounts.map(account => account.id)).size !== accounts.length)
       throw new DomainError('VALIDATION', 'Duplicate credentials');
@@ -116,7 +117,7 @@ export const createForModelInternal = internalMutation({
     for (let i = 0; i < usernames.length; i++) {
       const proxy = selected[i];
       const id = await insertProfileRow(ctx, { name: usernames[i], proxy: proxy.proxy,
-        proxyType: proxy.proxyType, fingerprintOs: 'windows', modelId,
+        proxyType: proxy.proxyType, fingerprintOs: model.defaultOs ?? 'windows', paused: model.pauseNewProfiles, modelId,
         igAccountId: accounts[i].id });
       await ctx.db.patch(accounts[i].id, { status: 'assigned', profileId: id,
         error: undefined, browserLoggedInAt: undefined });
@@ -203,5 +204,31 @@ export const migrateRuntime = internalMutation({
     if (state) await ctx.db.patch(state._id, progress)
     else await ctx.db.insert('runtimeMigrations', progress)
     if (!batch.isDone) await ctx.scheduler.runAfter(0, internal.profiles.mutations.migrateRuntime, {})
+  },
+})
+
+export const manage = mutation({
+  args: {
+    profileIds: v.array(v.id('profiles')), from: v.union(v.id('models'), v.null()),
+    action: v.union(v.literal('pause'), v.literal('resume'), v.literal('move'), v.literal('remove')),
+    destination: v.optional(v.id('models')),
+  },
+  handler: async (ctx, { profileIds, from, action, destination }) => {
+    const ids = [...new Set(profileIds)]
+    if (!ids.length || ids.length > 100) throw new DomainError('VALIDATION', 'Select up to 100 profiles at once')
+    for (const id of ids) {
+      const profile = await ctx.db.get(id)
+      if (!profile || (profile.modelId ?? null) !== from) throw new DomainError('CONFLICT', 'Profile assignment changed. Select profiles again.')
+    }
+    if (action === 'move') {
+      if (!destination || destination === from) throw new DomainError('VALIDATION', 'Choose another model')
+      return bulkAddProfilesToModelRow(ctx, ids, destination)
+    }
+    if (action === 'remove') {
+      if (!from) throw new DomainError('VALIDATION', 'Select assigned profiles')
+      return bulkRemoveProfilesFromModelRow(ctx, ids, from)
+    }
+    for (const id of ids) await setProfilePaused(ctx, id, action === 'pause')
+    return true
   },
 })

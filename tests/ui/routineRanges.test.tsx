@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { useMutation, useQuery } from 'convex/react'
 import type { Doc } from '../../convex/_generated/dataModel'
 import { defaultRoutine } from '../../convex/routinePolicy'
-import { RoutinePopup } from '@/features/automations/components/RoutinePopup'
+import { ModelAutomation } from '@/features/automations/components/ModelAutomation'
 import { mount } from './mount'
 
 import { apiFetch } from '@/lib/api'
@@ -37,7 +37,7 @@ async function setNumber(label: string, value: string) {
   })
 }
 
-test('new automation footer names the first missing requirement', async () => {
+test('new automation belongs to the current model and can save defaults', async () => {
   vi.mocked(useQuery).mockReturnValue([])
   vi.mocked(useMutation).mockReturnValue(
     Object.assign(vi.fn(), {
@@ -47,14 +47,14 @@ test('new automation footer names the first missing requirement', async () => {
     }),
   )
   view = mount()
-  await view.render(<RoutinePopup onClose={() => {}} />)
+  await view.render(<ModelAutomation model={{id: "model", name: "Routine"}} />)
   const tabs = document.querySelectorAll('nav[aria-label="Automation settings"] button')
-  expect(Array.from(tabs, tab => tab.textContent)).toEqual(['General', 'Warm-up', 'Profiles', 'Interests', 'AI settings'])
-  expect(document.querySelector('footer')?.textContent).toContain('Add a name')
+  expect(Array.from(tabs, tab => tab.textContent)).toEqual(['General', 'Warm-up', 'Posting', 'Interests', 'AI settings'])
+  expect(document.querySelector('#routine-model')).toBeNull()
   const create = [...document.querySelectorAll('button')].find(
-    (item) => item.textContent === 'Create automation',
+    (item) => item.textContent === 'Save automation',
   )!
-  expect(create.disabled).toBe(true)
+  expect(create.disabled).toBe(false)
 })
 
 test('warm-up editor shows default schedules and saves changed browsing settings', async () => {
@@ -66,7 +66,7 @@ test('warm-up editor shows default schedules and saves changed browsing settings
   const automation = { _id: 'automation', name: 'Routine', modelIds: ['model'],
     routine: { ...defaultRoutine, activity: {} } } as unknown as Doc<'automations'>
   view = mount()
-  await view.render(<RoutinePopup automation={automation} onClose={() => {}} />)
+  await view.render(<ModelAutomation automation={automation} model={{id: "model", name: "Routine"}} />)
   await click('Warm-up')
   for (const [label, min, max] of [
     ['Daily browsing', '10', '20'], ['Session length', '5', '10'],
@@ -112,9 +112,8 @@ test('post targets load, reject reversed ranges, and save', async () => {
     updatedAt: 1,
   } as unknown as Doc<'automations'>
   view = mount()
-  await view.render(<RoutinePopup automation={automation} onClose={() => {}} />)
-  await click('Warm-up')
-  expect(document.body.textContent).toContain('Posting continues to the 3–6 post target.')
+  await view.render(<ModelAutomation automation={automation} model={{id: "model", name: "Routine"}} />)
+  await click('Posting')
   expect(
     document.querySelector<HTMLInputElement>('input[aria-label="Post target minimum"]')?.value,
   ).toBe('3')
@@ -147,7 +146,7 @@ test('the AI tab loads saved settings, edits a prompt, validates it, and saves w
   const automation = { _id: 'automation', name: 'Routine', modelIds: ['model'],
     routine: { ...defaultRoutine, ai } } as unknown as Doc<'automations'>
   view = mount()
-  await view.render(<RoutinePopup automation={automation} onClose={() => {}} />)
+  await view.render(<ModelAutomation automation={automation} model={{id: "model", name: "Routine"}} />)
   await click('AI settings')
   expect(document.body.textContent).not.toContain('Profile screening')
   const input = document.querySelector<HTMLTextAreaElement>('#ai-interestMatch-prompt')!
@@ -181,7 +180,7 @@ test('interests add separate AI-rewritten tags, retain combinations, and save al
     .mockResolvedValueOnce({ description: 'Fishing techniques and angling trips.' })
   const automation = { _id: 'automation', name: 'Routine', modelIds: ['model'], routine: defaultRoutine } as unknown as Doc<'automations'>
   view = mount()
-  await view.render(<RoutinePopup automation={automation} onClose={() => {}} />)
+  await view.render(<ModelAutomation automation={automation} model={{id: "model", name: "Routine"}} />)
   await click('Interests')
   const setDraft = async (text: string) => {
     const input = document.querySelector<HTMLInputElement>('#routine-interest')!
@@ -213,7 +212,7 @@ test('an interest edit requires a new AI interpretation and failed rewriting kee
   const automation = { _id: 'automation', name: 'Routine', modelIds: ['model'],
     routine: { ...defaultRoutine, interests: [{ label: 'fishing', description: 'Fishing content.' }] } } as unknown as Doc<'automations'>
   view = mount()
-  await view.render(<RoutinePopup automation={automation} onClose={() => {}} />)
+  await view.render(<ModelAutomation automation={automation} model={{id: "model", name: "Routine"}} />)
   await click('Interests')
   await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Edit fishing"]')!.click())
   const input = document.querySelector<HTMLInputElement>('#routine-interest')!

@@ -2,11 +2,9 @@ import * as React from 'react'
 import { Link, useLocation } from '@/lib/router'
 import {
   Users,
-  List,
-  GitBranch,
+  Layers,
   Monitor,
-  Globe,
-  KeyRound,
+  Boxes,
   ChartNoAxesCombined,
 } from 'lucide-react'
 
@@ -25,75 +23,14 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 
-export const NAV_IDS = [
-  'analytics',
-  'profiles',
-  'automations',
-  'models',
-  'proxies',
-  'vnc',
-  'ig_accounts',
-] as const
-
-export type NavId = (typeof NAV_IDS)[number]
-
 export const NAV_ITEMS = [
-  {
-    title: 'Analytics',
-    id: 'analytics',
-    to: '/analytics',
-    icon: ChartNoAxesCombined,
-    breadcrumb: 'Analytics',
-  },
-  {
-    title: 'Profiles Manager',
-    id: 'profiles',
-    to: '/profiles',
-    icon: Users,
-    breadcrumb: 'Profiles Manager',
-  },
-  {
-    title: 'Automations',
-    id: 'automations',
-    to: '/automations',
-    icon: GitBranch,
-    breadcrumb: 'Automations',
-  },
-  {
-    title: 'Models',
-    id: 'models',
-    to: '/models',
-    icon: List,
-    breadcrumb: 'Models',
-  },
-  {
-    title: 'IG Accounts',
-    id: 'ig_accounts',
-    to: '/ig-accounts',
-    icon: KeyRound,
-    breadcrumb: 'IG Accounts',
-  },
-  {
-    title: 'Proxies',
-    id: 'proxies',
-    to: '/proxies',
-    icon: Globe,
-    breadcrumb: 'Proxies',
-  },
-  {
-    title: 'Browser View',
-    id: 'vnc',
-    to: '/vnc',
-    icon: Monitor,
-    breadcrumb: 'Browser View',
-  },
-] as const satisfies ReadonlyArray<{
-  title: string
-  id: NavId
-  to: string
-  icon: React.ComponentType<{ className?: string }>
-  breadcrumb: string
-}>
+  { title: 'Dashboard', id: 'dashboard', to: '/dashboard', icon: ChartNoAxesCombined },
+  { title: 'Models', id: 'models', to: '/models', icon: Layers },
+  { title: 'Profiles', id: 'profiles', to: '/profiles', icon: Users },
+  { title: 'Resources', id: 'resources', to: '/resources', icon: Boxes },
+  { title: 'Browser View', id: 'vnc', to: '/vnc', icon: Monitor },
+] as const
+export type NavId = (typeof NAV_ITEMS)[number]['id']
 
 type AppSidebarProps = React.ComponentProps<typeof Sidebar>
 

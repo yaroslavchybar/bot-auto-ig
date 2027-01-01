@@ -211,8 +211,7 @@ impl Coordination {
         {
             let mut cursor = String::new();
             let mut cursors = HashSet::new();
-            let mut complete = false;
-            for _ in 0..500 {
+            loop {
                 let url = reqwest::Url::parse_with_params(
                     "http://local/",
                     [("automationId", id), ("modelId", list), ("cursor", &cursor)],
@@ -229,7 +228,6 @@ impl Coordination {
                 warmups.extend(keyed(&page["warmups"], "profileId"));
                 progress.extend(keyed(&page["progress"], "profileId"));
                 if page["isDone"] == true {
-                    complete = true;
                     break;
                 }
                 let next = super::profiles::text(&page, "nextCursor").to_owned();
@@ -239,11 +237,6 @@ impl Coordination {
                     ));
                 }
                 cursor = next;
-            }
-            if !complete {
-                return Err(Failure::unavailable(
-                    "Runtime pagination exceeded the page limit",
-                ));
             }
         }
         snapshot["profiles"] = json!(profiles.into_values().collect::<Vec<_>>());

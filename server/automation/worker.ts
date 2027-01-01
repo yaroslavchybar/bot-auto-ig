@@ -225,21 +225,23 @@ async function runRoutineProfile(options: {
   try {
     access = await accessSubscription.initial
     if (!access || !await routineReady(automationId, profile.id, false)) return
-    if (!await prepareBrowsingDay(profile.id, routine.activity ?? {})) return
+    const browsing = routine.activity?.warmup_enabled !== false
+    if (browsing && !await prepareBrowsingDay(profile.id, routine.activity ?? {})) return
     let hadActivity = false
     await withProfile(profile, { headless: routine.headless, openSession: deps.openSession, automationId }, async session => {
-      hadActivity = await withAiSettings(routine.ai,
+      if (browsing) hadActivity = await withAiSettings(routine.ai,
         () => deps.runSession(automation, profile.id, session.page, log, shouldStop, undefined, () => access)) === true
       const modelId = automation.modelIds?.length === 1 ? automation.modelIds[0] : undefined
-      if (modelId && !shouldStop() && access) {
+      if (modelId && routine.activity?.setup_enabled !== false && !shouldStop() && access) {
         hadActivity = await deps.setupModel(profile.id, automationId, session.page, log,
           () => shouldStop() || !access, setupSignal).catch(() => false) || hadActivity
       }
-      if (modelId && !shouldStop() && access) {
+      if (modelId && routine.activity?.posting_enabled !== false && !shouldStop() && access) {
         hadActivity = await deps.postModelUpdate(profile.id, modelId, session.page, log,
           () => shouldStop() || !access, setupSignal).catch(() => false) || hadActivity
       }
     })
+    if (!browsing && access && !shouldStop()) await routineRecordSession(automationId, profile.id, false)
     if (hadActivity && !shouldStop() && access) {
       await event('model_setup_after_session', { profileId: profile.id })
     }

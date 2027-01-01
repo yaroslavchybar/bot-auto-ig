@@ -1,6 +1,8 @@
 export type Model = {
   id: string
   name: string
+  defaultOs?: 'windows' | 'macos'
+  pauseNewProfiles?: boolean
   baseFullName?: string
   fullNameVariations?: string[]
   usernames?: string[]

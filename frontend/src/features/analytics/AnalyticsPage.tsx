@@ -14,6 +14,8 @@ import {
 } from '@/components/ui/select'
 import { useHeaderToolbarSlot } from '@/components/layout/useHeaderSlot'
 
+import { WorkspaceSummary } from '../models/components/ModelOverview'
+
 type Overview = FunctionReturnType<typeof api.analytics.overview>
 type Period = Overview['period']
 const periods: Record<Period, string> = {
@@ -124,6 +126,7 @@ export function AnalyticsPage() {
       {headerSlot && createPortal(toolbar, headerSlot)}
       <div className="mx-auto w-full max-w-[1600px] space-y-3 px-4 py-4 md:px-6">
         {!headerSlot && <div className="flex justify-end">{toolbar}</div>}
+        <WorkspaceSummary />
         {error && (
           <p
             role="alert"

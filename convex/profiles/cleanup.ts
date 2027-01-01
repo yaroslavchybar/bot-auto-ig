@@ -11,6 +11,7 @@ export async function deleteProfileData(ctx: MutationCtx, profileId: Id<'profile
     'accountProgress',
     'warmupStates',
     'modelSetupStates',
+    'modelPostHistory',
     'profileCookies',
     'proxyProfileAssignments',
   ] as const) {

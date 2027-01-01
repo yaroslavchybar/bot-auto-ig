@@ -127,7 +127,10 @@ impl Accounts {
                 None,
             )
             .await?;
-        if automation["isActive"] != true || !automation["routine"].is_object() {
+        if automation["isActive"] != true
+            || !automation["routine"].is_object()
+            || automation["routine"]["activity"]["setup_enabled"] == false
+        {
             return Ok(());
         }
         let profile = self.profiles.by_id(id).await?;
@@ -188,7 +191,10 @@ impl Accounts {
         else {
             return Ok(Value::Null);
         };
-        if automation["isActive"] != true || !automation["routine"].is_object() {
+        if automation["isActive"] != true
+            || !automation["routine"].is_object()
+            || automation["routine"]["activity"]["setup_enabled"] == false
+        {
             return Ok(Value::Null);
         }
         *selected_model = Some(model_id.to_owned());
@@ -606,7 +612,8 @@ impl Accounts {
                 api::timestamp_ms(&state["startedAt"]).unwrap_or(api::now_ms()),
                 api::now_ms(),
             ) < 4
-            || state["avatarDone"] != true
+            || state["postingDue"] == false
+            || (state["avatarDone"] != true && state["setupEnabled"] != false)
         {
             return Ok(Value::Null);
         }

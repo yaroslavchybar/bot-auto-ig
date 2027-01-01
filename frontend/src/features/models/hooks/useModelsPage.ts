@@ -2,11 +2,13 @@ import { useCallback, useMemo, useState } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../../../../../convex/_generated/api'
 import type { Id } from '../../../../../convex/_generated/dataModel'
+import { useNavigate } from '@/lib/router'
 import { useModels } from './useModels'
 import type { Model } from '../types'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 
 export function useModelsPage() {
+  const navigate = useNavigate()
   const { models, loading } = useModels()
   const { handleError } = useErrorHandler()
   const createModel = useMutation(api.models.create)
@@ -23,7 +25,8 @@ export function useModelsPage() {
     async (values: { name: string; baseFullName: string; usernames: string[] }) => {
       setSaving(true)
       try {
-        await createModel(values)
+        const created = await createModel(values)
+        if (created) navigate("/models/" + created._id)
         setIsCreateOpen(false)
       } catch (error) {
         handleError(error, 'Create model')
@@ -31,7 +34,7 @@ export function useModelsPage() {
         setSaving(false)
       }
     },
-    [createModel, handleError],
+    [createModel, handleError, navigate],
   )
 
   const handleDelete = useCallback(async () => {

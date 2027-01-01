@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { AutomationsList } from '@/features/automations/components/AutomationsList'
+import { ModelRun } from '@/features/models/components/ModelRun'
+vi.mock('convex/react', () => ({ useMutation: () => vi.fn() }))
 import type { Automation } from '@/features/automations/types'
 import type { Id } from '../../convex/_generated/dataModel'
 import { defaultRoutine } from '../../convex/routinePolicy'
@@ -27,14 +28,7 @@ const automation: Automation = {
 
 async function render(overrides: Partial<Automation>, expected: string) {
   await view!.render(
-    <AutomationsList
-      automations={[{ ...automation, ...overrides }]}
-      loading={false}
-      onToggleActive={vi.fn()}
-      onManage={vi.fn()}
-      onDuplicate={vi.fn()}
-      onDelete={vi.fn()}
-    />,
+    <ModelRun id="model" automation={{ ...automation, ...overrides }} />,
   )
   expect(view!.container.querySelector('[role="status"]')?.textContent).toBe(expected)
 }
@@ -44,13 +38,13 @@ test.each([false, true])(
   async (mobile) => {
     mocks.mobile = mobile
     view = mount()
-    await render({}, 'Cancelled')
+    await render({}, 'Paused')
     await render({ isActive: true }, 'Waiting')
     await render({ isActive: true, status: 'running' }, 'Running')
     await render({ isActive: true, status: 'pending' }, 'Waiting')
     await render({ isActive: true, status: 'completed' }, 'Waiting')
     await render({ isActive: true, status: 'idle' }, 'Waiting')
-    await render({ isActive: false }, 'Cancelled')
+    await render({ isActive: false }, 'Paused')
   },
 )
 
@@ -60,7 +54,6 @@ test.each([false, true])(
     mocks.mobile = mobile
     view = mount()
     await render({ isActive: true, status: 'failed', error: 'Browser failed' }, 'Failed')
-    expect(view!.container.textContent).toContain('Browser failed')
     await render({ isActive: true, status: 'paused' }, 'Paused')
     await render({ routine: undefined, isActive: true }, 'Cancelled')
     await render({ routine: undefined, isActive: true, status: 'completed' }, 'Completed')

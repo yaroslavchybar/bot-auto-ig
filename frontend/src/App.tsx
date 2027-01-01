@@ -42,8 +42,8 @@ function NotFoundView() {
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-shell px-6 text-center text-ink">
       <h1 className="text-2xl font-semibold">Page not found</h1>
       <p className="text-sm text-muted-copy">The page you are looking for does not exist.</p>
-      <a href="/profiles" className="text-sm font-medium brand-link">
-        Go to Profiles Manager
+      <a href="/models" className="text-sm font-medium brand-link">
+        Go to Models
       </a>
     </div>
   )
