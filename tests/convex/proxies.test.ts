@@ -7,28 +7,26 @@ test('TXT import normalizes proxies, skips duplicates, and defaults to three pro
   const t = createConvexTest()
   const result = await t.mutation(api.proxies.importMany, {
     text: '203.0.113.10:5432:demo:example\n203.0.113.10:5432:demo:example',
-    proxyType: 'http', purpose: 'work', country: 'us',
+    proxyType: 'http', country: 'us',
   })
   expect(result).toEqual({ imported: 1, skipped: 1 })
   const rows = (await t.query(api.proxies.listPage, { search: '', cursor: null, pageSize: 100 })).page
-  expect(rows[0]).toMatchObject({ maxProfiles: 3, purpose: 'work', country: 'us',
+  expect(rows[0]).toMatchObject({ maxProfiles: 3, country: 'us',
     proxy: 'http://demo:example@203.0.113.10:5432' })
 })
 
-test('manual login proxy import keeps type and country and excludes work profiles', async () => {
+test('imported proxies keep protocol and country and support profile assignments', async () => {
   const t = createConvexTest()
   await t.mutation(api.proxies.importMany, {
     text: 'gate.example.com:1080:login:secret', proxyType: 'socks5',
-    purpose: 'login', country: 'ro',
+    country: 'ro',
   })
-  const [login] = (await t.query(api.proxies.listPage, { search: '', cursor: null, pageSize: 100 })).page
-  expect(login).toMatchObject({ purpose: 'login', country: 'ro', proxyType: 'socks5',
+  const [saved] = (await t.query(api.proxies.listPage, { search: '', cursor: null, pageSize: 100 })).page
+  expect(saved).toMatchObject({ country: 'ro', proxyType: 'socks5',
     proxy: 'socks5://login:secret@gate.example.com:1080' })
-  expect(await t.query(internal.proxies.loginInternal, {})).toMatchObject([{
-    _id: login._id, country: 'ro', purpose: 'login',
-  }])
-  await expect(seedProfile(t, { name: 'Cannot use login proxy', proxy: login.proxy,
-    proxyType: login.proxyType })).rejects.toThrow(/Login proxies cannot be assigned/)
+  await seedProfile(t, { name: 'Assigned', proxy: saved.proxy, proxyType: saved.proxyType })
+  const result = await t.query(api.proxies.listPage, { search: '', cursor: null, pageSize: 100 })
+  expect(result.page[0].usage).toEqual({ count: 1, profileNames: ['Assigned'] })
 })
 
 test('saving a profile auto-saves its proxy once', async () => {
@@ -172,49 +170,42 @@ test('edits that keep the current proxy pass even at the limit', async () => {
   expect(updated).toMatchObject({ name: 'Legacy A renamed' })
 })
 
-test('login claims and cooldowns protect the endpoint and deletion while allowing metadata edits', async () => {
+test('migration merges both proxy categories without changing assignments or limits', async () => {
   const t = createConvexTest()
-  const proxy = (await t.mutation(api.proxies.create, {
-    name: 'Login', proxy: 'http://old:8080', proxyType: 'http', purpose: 'login', country: 'us',
-  }))!
-  await t.mutation(internal.igAccounts.importEncryptedInternal, { rows: [
-    { usernameHash: 'a'.repeat(64), ciphertext: 'fixture' },
-  ] })
-  const account = (await t.query(internal.igAccounts.availableInternal, { count: 1 })).page[0]!
-  const profile = (await seedProfile(t))!
-  await t.mutation(internal.igAccounts.assignInternal, { id: account._id, profileId: profile._id })
-  const token = '11111111-1111-4111-8111-111111111111'
-  await t.mutation(internal.igAccounts.claimLoginProxyInternal, {
-    id: account._id, loginProxyId: proxy._id, proxy: proxy.proxy, token,
-  })
-  const edit = { id: proxy._id, name: 'Renamed', proxy: proxy.proxy, proxyType: 'http', purpose: 'login' as const, country: 'us' }
-  for (const phase of ['claim', 'cooldown']) {
-    await t.mutation(api.proxies.update, edit)
-    await expect(t.mutation(api.proxies.update, { ...edit, proxy: 'http://new:8080' })).rejects.toThrow('login claim and cooldown')
-    await expect(t.mutation(api.proxies.update, { ...edit, purpose: 'work' })).rejects.toThrow('login claim and cooldown')
-    await expect(t.mutation(api.proxies.remove, { id: proxy._id })).rejects.toThrow('login claim and cooldown')
-    if (phase === 'claim') await t.mutation(internal.igAccounts.recordBrowserLoginInternal, {
-      id: account._id, loginProxyId: proxy._id, claimToken: token,
-      browserLoggedInAt: Date.now(), cooldownMs: 3 * 86400000,
+  const profile = (await seedProfile(t, { name: 'Existing', proxy: 'http://used.test:8080', proxyType: 'http' }))!
+  const accountId = await t.run(async ctx => {
+    const id = await ctx.db.insert('igAccounts', {
+      profileId: profile._id, usernameHash: 'user', ciphertext: 'stored', createdAt: 1,
+      status: 'assigned', retryAfter: 5000, error: 'Old retry',
     })
+    const saved = (await ctx.db.query('proxies').unique())!
+    await ctx.db.patch(saved._id, { purpose: 'work', maxProfiles: 1 })
+    await ctx.db.insert('proxies', {
+      name: 'Second', proxy: 'http://free.test:8080', proxyType: 'http', country: 'us',
+      maxProfiles: 2, createdAt: 1, purpose: 'login',
+      loginClaim: { accountId: id, token: 'old', expiresAt: 1 },
+      loginCooldownUntil: 5000, loginCooldownAccountId: id,
+    })
+    return id
+  })
+  for (const table of ['proxies', 'igAccounts'] as const) {
+    await t.mutation(internal.igAccounts.migrateLoginFields, { table })
+    await t.mutation(internal.igAccounts.migrateLoginFields, { table })
   }
-  await t.run(ctx => ctx.db.patch(proxy._id, { loginCooldownUntil: Date.now() - 1 }))
-  await t.mutation(api.proxies.remove, { id: proxy._id })
-  expect((await t.query(api.proxies.listPage, { search: '', cursor: null, pageSize: 100 })).page).toEqual([])
-})
-
-test('a cached login proxy snapshot cannot claim a changed endpoint', async () => {
-  const t = createConvexTest()
-  const proxy = (await t.mutation(api.proxies.create, {
-    name: 'Login', proxy: 'http://old:8080', proxyType: 'http', purpose: 'login', country: 'us',
-  }))!
-  const id = await t.run(ctx => ctx.db.insert('igAccounts', {
-    usernameHash: 'a'.repeat(64), ciphertext: 'fixture', status: 'assigned', createdAt: 1,
-  }))
-  const updated = (await t.mutation(api.proxies.update, {
-    id: proxy._id, name: 'Login', proxy: 'http://new:8080', proxyType: 'http', purpose: 'login', country: 'us',
-  }))!
-  const claim = { id, loginProxyId: proxy._id, token: '11111111-1111-4111-8111-111111111111' }
-  expect(await t.mutation(internal.igAccounts.claimLoginProxyInternal, { ...claim, proxy: proxy.proxy })).toBe(false)
-  expect(await t.mutation(internal.igAccounts.claimLoginProxyInternal, { ...claim, proxy: updated.proxy })).toBe(true)
+  const account = await t.run(ctx => ctx.db.get(accountId))
+  expect(account).toMatchObject({ status: 'assigned', profileId: profile._id, ciphertext: 'stored' })
+  expect(account).not.toHaveProperty('retryAfter')
+  expect(account).not.toHaveProperty('error')
+  const rows = await t.run(ctx => ctx.db.query('proxies').collect())
+  expect(rows).toHaveLength(2)
+  for (const row of rows)
+    for (const field of ['purpose', 'loginClaim', 'loginCooldownUntil', 'loginCooldownAccountId'])
+      expect(row).not.toHaveProperty(field)
+  const result = await t.query(api.proxies.listPage, { search: '', cursor: null, pageSize: 100 })
+  expect(result.page.find(p => p.proxy === 'http://used.test:8080')).toMatchObject({
+    maxProfiles: 1, usage: { count: 1, profileNames: ['Existing'] },
+  })
+  expect(result.page.find(p => p.name === 'Second')).toMatchObject({
+    country: 'us', maxProfiles: 2, usage: { count: 0 },
+  })
 })

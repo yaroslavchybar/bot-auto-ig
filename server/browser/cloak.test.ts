@@ -2,11 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 
-for (const wrapped of [false, true]) test(`stored cookie redactions preserve login credentials (wrapped jar: ${wrapped})`, () => {
+for (const wrapped of [false, true]) test(`stored cookie and proxy redactions preserve other sensitive fields (wrapped jar: ${wrapped})`, () => {
   const output = execFileSync('bun', ['--eval', `
     import { mock } from 'bun:test'
     import assert from 'node:assert/strict'
-    import { logOperation } from './server/shared/logger.ts'
+    import { logOperation, redactLogValues } from './server/shared/logger.ts'
     const password = 'protected-login-password'
     const authenticatorKey = 'protected-authenticator-key'
     const proxy = 'socks5://private-proxy.fixture:5432'
@@ -17,17 +17,17 @@ for (const wrapped of [false, true]) test(`stored cookie redactions preserve log
       acquireProfileLock: async () => ({value:{browserSessionId:'owner'},release:async()=>{}}),
     }))
     mock.module('./server/shared/convexClient.ts', () => ({
-      profilesGetByName: async () => ({name:'fixture', status:'deleting',
+      profilesGetByName: async () => ({name:'fixture', proxy, status:'deleting',
         cookiesJson:JSON.stringify(${wrapped} ? {cookies} : cookies)}),
       profilesUpdateByName: async () => {}, profilesSaveUnreadChats: async () => {},
     }))
     mock.module('cloakbrowser', () => ({ binaryInfo: () => ({}),
       launchPersistentContext: async () => { throw new Error('Must not launch') },
     }))
-    const { runBrowserLogin } = await import('./server/ig-accounts/login.ts')
+    const { openBrowserSession } = await import('./server/browser/cloak.ts')
     await logOperation('worker.command', {}, async () => {
-      await assert.rejects(runBrowserLogin('cookie-registration', 'fixture', proxy,
-        {username:'alice', password, authenticatorKey}), /maintenance/)
+      redactLogValues(password, authenticatorKey)
+      await assert.rejects(openBrowserSession('fixture'), /maintenance/)
       throw new Error([password, authenticatorKey, proxy, ...cookies.slice(10).map(cookie => cookie.value)].join(' '))
     }).catch(() => {})
   `], { cwd: new URL('../../', import.meta.url), encoding: 'utf8', timeout: 15_000 })

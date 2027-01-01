@@ -62,7 +62,6 @@ export function useProxiesPage(visible = true) {
             name,
             proxy,
             proxyType,
-            purpose: values.purpose,
             country: values.country,
             maxProfiles,
           })
@@ -73,7 +72,6 @@ export function useProxiesPage(visible = true) {
             name,
             proxy,
             proxyType,
-            purpose: values.purpose,
             country: values.country,
             maxProfiles,
           })

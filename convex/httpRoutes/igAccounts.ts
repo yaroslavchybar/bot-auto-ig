@@ -48,24 +48,6 @@ export function registerIgAccountRoutes(http: HttpRouter): void {
               cursor: body.cursor,
             }),
           )
-        case 'loginProxies':
-          return jsonResponse(await ctx.runQuery(internal.proxies.loginInternal, {}))
-        case 'claimLoginProxy':
-          return jsonResponse(
-            await ctx.runMutation(internal.igAccounts.claimLoginProxyInternal, {
-              id: body.id,
-              loginProxyId: body.loginProxyId,
-              proxy: body.proxy,
-              token: body.token,
-            }),
-          )
-        case 'releaseLoginProxy':
-          await ctx.runMutation(internal.igAccounts.releaseLoginProxyInternal, {
-            id: body.id,
-            loginProxyId: body.loginProxyId,
-            token: body.token,
-          })
-          return jsonResponse({ ok: true })
         case 'modelSetupByProfile':
           return jsonResponse(await ctx.runQuery(internal.modelSetup.modelSetupByProfile, { profileId: body.profileId }))
         case 'modelSetupList':
@@ -118,22 +100,11 @@ export function registerIgAccountRoutes(http: HttpRouter): void {
             profileId: body.profileId,
           })
           return jsonResponse({ ok: true })
-        case 'recordBrowserLogin':
-          return jsonResponse(
-            await ctx.runMutation(internal.igAccounts.recordBrowserLoginInternal, {
-              id: body.id,
-              browserLoggedInAt: body.browserLoggedInAt,
-              loginProxyId: body.loginProxyId,
-              claimToken: body.claimToken,
-              cooldownMs: body.cooldownMs,
-            }),
-          )
         case 'setState':
           await ctx.runMutation(internal.igAccounts.setStateInternal, {
             id: body.id,
             status: body.status,
             error: body.error,
-            retryAfter: body.retryAfter,
           })
           return jsonResponse({ ok: true })
         case 'setUsername':

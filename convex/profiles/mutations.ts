@@ -4,7 +4,7 @@ import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import { mutation } from "../_generated/server";
 import { DomainError } from '../errors';
-import { proxyKey, proxyPurpose, resolveMaxProfiles } from '../proxies';
+import { proxyKey, resolveMaxProfiles } from '../proxies';
 import { setProfilePaused } from '../profilePause'
 import { cleanupProfileReferences } from './cleanup'
 
@@ -30,15 +30,19 @@ export const setIgState = mutation({
     profileId: v.id('profiles'),
     igLoggedIn: v.boolean(),
   },
-  handler: async (ctx, { profileId, ...state }) => {
+  handler: async (ctx, { profileId, igLoggedIn }) => {
     const profile = await ctx.db.get(profileId)
     if (!profile || profile.status === 'deleting') throw new Error('Profile unavailable')
-    if (
-      Object.entries(state).some(
-        ([key, value]) => value !== undefined && profile[key as keyof typeof profile] !== value,
-      )
-    )
-      await patchProfile(ctx, profileId, state)
+    if (profile.igLoggedIn !== igLoggedIn) await patchProfile(ctx, profileId, { igLoggedIn })
+    if (!igLoggedIn || !profile.igAccountId) return
+    const account = await ctx.db.get(profile.igAccountId)
+    if (account?.profileId === profileId && account.status === 'assigned') {
+      await ctx.db.patch(account._id, {
+        status: 'connected',
+        browserLoggedInAt: account.browserLoggedInAt ?? Date.now(),
+        error: undefined,
+      })
+    }
   },
 })
 
@@ -101,7 +105,7 @@ export const createForModelInternal = internalMutation({
     for (const _ of usernames) {
       const free = proxies.find(proxy => {
         const key = proxyKey(proxy.proxy, proxy.proxyType);
-        return proxyPurpose(proxy) === 'work' && key !== null &&
+        return key !== null &&
           (counts.get(key) ?? 0) < resolveMaxProfiles(proxy);
       });
       if (!free) throw new DomainError('VALIDATION', 'Not enough proxy capacity for this batch');
@@ -117,7 +121,7 @@ export const createForModelInternal = internalMutation({
         proxyType: proxy.proxyType, fingerprintOs: 'windows', modelId,
         igAccountId: accounts[i].id });
       await ctx.db.patch(accounts[i].id, { status: 'assigned', profileId: id,
-        error: undefined, retryAfter: undefined, browserLoggedInAt: undefined });
+        error: undefined, browserLoggedInAt: undefined });
       ids.push(id);
     }
     return ids.map((id, index) => ({ profileId: id, username: usernames[index] }));

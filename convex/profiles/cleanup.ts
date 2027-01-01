@@ -11,17 +11,6 @@ export async function deleteProfileData(ctx: MutationCtx, profileId: Id<'profile
     .query('igAccounts')
     .withIndex('by_profile', (q) => q.eq('profileId', profileId))
     .collect()
-  const accountIds = new Set(accounts.map((account) => account._id))
-  if (accountIds.size) {
-    for (const proxy of await ctx.db.query('proxies').collect()) {
-      const patch: Partial<Doc<'proxies'>> = {}
-      if (proxy.loginClaim && accountIds.has(proxy.loginClaim.accountId))
-        patch.loginClaim = undefined
-      if (proxy.loginCooldownAccountId && accountIds.has(proxy.loginCooldownAccountId))
-        patch.loginCooldownAccountId = undefined
-      if (Object.keys(patch).length) await ctx.db.patch(proxy._id, patch)
-    }
-  }
   for (const account of accounts) await ctx.db.delete(account._id)
   for (const table of [
     'accountProgress',

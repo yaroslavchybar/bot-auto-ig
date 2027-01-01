@@ -2,7 +2,6 @@ import type { Server } from 'node:http'
 import { closeConvexRealtime } from '../shared/convexRealtime.js'
 import { runtimeRequest, stopRuntime } from '../shared/runtime.js'
 import { logOperation } from '../shared/logger.js'
-import { shutdownBrowserLogins } from '../ig-accounts/login.js'
 
 let stopping = false
 export function registerShutdownHandlers(deps: { httpServer: Server }): void {
@@ -12,7 +11,6 @@ export function registerShutdownHandlers(deps: { httpServer: Server }): void {
     try {
       await logOperation('server.shutdown', { signal }, async () => {
         deps.httpServer.close()
-        await shutdownBrowserLogins()
         await closeConvexRealtime()
         await runtimeRequest('/processes/shutdown', {
           method: 'POST',

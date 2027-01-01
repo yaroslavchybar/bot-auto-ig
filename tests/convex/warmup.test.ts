@@ -31,7 +31,7 @@ test.each([
   const { t, args, begin } = await setup()
   await t.run(async ctx => {
     const proxy = 'http://proxy.example:8080'
-    await ctx.db.insert('proxies', { name: 'Work proxy', proxy, proxyType: 'http', country, createdAt: Date.now() })
+    await ctx.db.insert('proxies', { name: 'Profile proxy', proxy, proxyType: 'http', country, createdAt: Date.now() })
     await ctx.db.insert('proxies', { name: 'Other proxy', proxy: 'http://other.example:8080', proxyType: 'http', country: 'jp', createdAt: Date.now() })
     await ctx.db.patch(args.profileId, { proxy, proxyType: 'http' })
   })

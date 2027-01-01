@@ -1,4 +1,3 @@
-pub mod proxy;
 pub(super) mod routes;
 pub mod setup;
 #[cfg(test)]
@@ -10,7 +9,7 @@ use super::{
     subscriptions::Subscriptions,
     Failure, Result,
 };
-use crate::api::{self, Api};
+use crate::api::Api;
 use aes_gcm::{
     aead::{Aead, KeyInit, Payload},
     Aes256Gcm, Nonce,
@@ -22,12 +21,8 @@ use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::Sha256;
-use std::{
-    collections::HashMap,
-    sync::Arc,
-    time::{Duration, Instant},
-};
-use tokio::sync::{watch, Mutex, OwnedMutexGuard, Semaphore};
+use std::{collections::HashMap, sync::Arc, time::Duration};
+use tokio::sync::{watch, Mutex, OwnedMutexGuard};
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -179,10 +174,8 @@ pub struct Accounts {
     pub api: Arc<Api>,
     pub profiles: Arc<Profiles>,
     pub content: Arc<Content>,
-    pub proxies: Arc<proxy::Proxies>,
     subscriptions: Arc<Subscriptions>,
     actions: Mutex<HashMap<String, Arc<Mutex<()>>>>,
-    slots: Arc<Semaphore>,
     stop: watch::Sender<bool>,
     tasks: Mutex<Vec<tokio::task::JoinHandle<()>>>,
     jobs: Mutex<tokio::task::JoinSet<()>>,
@@ -198,13 +191,11 @@ impl Accounts {
     ) -> Arc<Self> {
         let (stop, _) = watch::channel(false);
         Arc::new(Self {
-            proxies: proxy::Proxies::new(profiles.root.clone()),
             api,
             profiles,
             content,
             subscriptions,
             actions: Default::default(),
-            slots: Arc::new(Semaphore::new(4)),
             stop,
             tasks: Default::default(),
             jobs: Default::default(),
@@ -398,22 +389,6 @@ impl Accounts {
         self.store("setState", body).await?;
         Ok(result.is_ok())
     }
-    pub async fn queue(self: &Arc<Self>, profile: String) {
-        let state = self.clone();
-        self.launch(async move {
-            let Ok(_guard) = state.action_lock(&profile).await else {
-                return;
-            };
-            let Ok(_slot) = state.slots.clone().acquire_owned().await else {
-                return;
-            };
-            if *state.stop.borrow() {
-                return;
-            }
-            let _ = state.login(&profile).await;
-        })
-        .await;
-    }
     async fn launch(&self, work: impl std::future::Future<Output = ()> + Send + 'static) {
         let mut jobs = self.jobs.lock().await;
         while jobs.try_join_next().is_some() {}
@@ -422,125 +397,24 @@ impl Accounts {
         }
         jobs.spawn(work);
     }
-    pub async fn login(&self, id: &str) -> Result<()> {
-        let started = Instant::now();
-        let request_id = uuid::Uuid::new_v4().to_string();
-        let mut context = json!({"profileId": id, "outcome": "skipped"});
-        let result = self.login_inner(id, &request_id, &mut context).await;
-        completion(
-            "accounts.login",
-            &request_id,
-            context,
-            started,
-            result.as_ref().err(),
-        );
-        result
-    }
-    async fn login_inner(&self, id: &str, request_id: &str, context: &mut Value) -> Result<()> {
-        let account = self.account_for_profile(id).await?;
-        let profile = self.profiles.by_id(id).await?;
-        let needs_manual_recovery = account["status"] == "connected"
-            && account["browserLoggedInAt"].is_null()
-            && profile["igLoggedIn"] == true;
-        if account.is_null()
-            || (account["status"] != "assigned" && !needs_manual_recovery)
-            || profile.is_null()
-            || profile["paused"] == true
-            || profile["status"] == "deleting"
-            || profile["pendingRenameFrom"].is_string()
-            || profile["inUse"] == true
-        {
-            return Ok(());
-        }
-        context["accountId"] = account["id"].clone();
-        context["outcome"] = json!("success");
-        let result = async {
-            if profile["igLoggedIn"]==true { return self.sync_name(id,profiles::text(&account,"id"),profiles::text(&account,"username")).await.map(|_| ()); }
-            let country = self.proxies.exit(profiles::text(&profile,"proxy"),true).await?["country"].as_str().unwrap_or("").to_owned();
-            context["country"] = json!(country);
-            let blocked = self.proxies.blacklist().await?;
-            let proxies = self.store("loginProxies",json!({})).await?;
-            let mut rejected = 0;
-            let mut seen = std::collections::HashSet::new();
-            for proxy in proxies.as_array().into_iter().flatten() {
-                if proxy["country"]!=country || api::timestamp_ms(&proxy["loginCooldownUntil"]).unwrap_or(0)>api::now_ms() { continue; }
-                let Ok(exit) = self.proxies.exit(profiles::text(proxy,"proxy"),false).await else { continue; };
-                let ip = profiles::text(&exit,"ip").to_owned();
-                if exit["country"]!=country || blocked.as_array().into_iter().flatten().any(|v| v["ip"]==ip) || !seen.insert(ip.clone()) { continue; }
-                let Some(exit_guard) = self.proxies.claim_exit(&ip).await else { continue; };
-                let token = uuid::Uuid::new_v4().to_string(); let proxy_id = profiles::text(proxy,"_id"); let account_id = profiles::text(&account,"id");
-                context["loginProxyId"] = json!(proxy_id);
-                let _worker = self.api.command_lease().await?;
-                if *self.stop.borrow() { return Ok(()); }
-                if self.store("claimLoginProxy",json!({"id":account_id,"loginProxyId":proxy_id,"proxy":proxy["proxy"],"token":token})).await?!=true { continue; }
-                let mut browser_finished = false;
-                let attempt = async {
-                    let response = self.api.client.post(format!("{}/commands/browser.login",self.api.worker_url)).bearer_auth(&self.api.key).header("x-request-id", request_id).json(&json!({"attemptId":token,"profileName":profile["name"],"proxy":proxy["proxy"],"account":account})).timeout(Duration::from_secs(300)).send().await.map_err(|_| Failure::unavailable("Browser login worker unavailable"))?;
-                    if !response.status().is_success() { return Err(Failure::unavailable("Browser login worker failed")); }
-                    let value = api::bounded_json(response,4096).await?;
-                    if value["rejected"]==true {
-                        browser_finished = true;
-                        rejected += 1;
-                        context["rejectedAttempts"] = json!(rejected);
-                        self.proxies.block(json!({"ip":ip,"country":country,"proxyName":proxy["name"],"reason":"Instagram rejected login","createdAt":api::now_ms()})).await?;
-                        return Ok(false);
-                    }
-                    if value["ok"]!=true { return Err(Failure::unavailable("Browser login did not confirm a session")); }
-                    browser_finished = true;
-                    let cooldown = rand::random_range(3*86_400_000_u64..=5*86_400_000);
-                    let result = self.store("recordBrowserLogin",json!({"id":account_id,"browserLoggedInAt":api::now_ms(),"loginProxyId":proxy_id,"claimToken":token,"cooldownMs":cooldown})).await?;
-                    if result["cooldownRecorded"]!=true { ig_service_common::service_error("accounts.proxy_claim_expired","Browser login succeeded after proxy claim expired"); }
-                    Ok(true)
-                }.await;
-                if !browser_finished && self.cancel_browser_login(&token, request_id).await.is_err() {
-                    self.proxies.quarantine(exit_guard).await;
-                    ig_service_common::service_error("accounts.login_cancel_unconfirmed","Browser cleanup unconfirmed; proxy IP quarantined until runtime restart and claim will expire");
-                } else if self.store("releaseLoginProxy",json!({"id":account_id,"loginProxyId":proxy_id,"token":token})).await.is_err() { ig_service_common::service_error("accounts.proxy_release_failed","Proxy claim will expire"); }
-                if attempt? { return Ok(()); }
-                if rejected>=2 { context["outcome"]=json!("rejected"); self.store("setState",json!({"id":account_id,"status":"invalid","error":"Instagram rejected login on two different proxy IPs"})).await?; return Ok(()); }
-            }
-            Err(Failure::unavailable("No working Login proxy found in the required country"))
-        }.await;
-        if let Err(error) = result {
-            context["outcome"] = json!("paused");
-            context["reason"] = json!(error.message);
-            self.store("setState",json!({"id":account["id"],"status":"assigned","error":error.message,"retryAfter":api::now_ms()+3_600_000})).await?;
-        }
-        Ok(())
-    }
-    async fn cancel_browser_login(&self, token: &str, request_id: &str) -> Result<()> {
-        let response = self
-            .api
-            .client
-            .post(format!(
-                "{}/commands/browser.cancel-login",
-                self.api.worker_url
-            ))
-            .bearer_auth(&self.api.key)
-            .header("x-request-id", request_id)
-            .json(&json!({"attemptId":token}))
-            .timeout(Duration::from_secs(300))
-            .send()
-            .await
-            .map_err(|_| Failure::unavailable("Browser login cancellation unavailable"))?;
-        if !response.status().is_success()
-            || api::bounded_json(response, 4096).await?["cancelled"] != true
-        {
-            return Err(Failure::unavailable("Browser login cleanup unconfirmed"));
-        }
-        Ok(())
-    }
     pub async fn start(self: &Arc<Self>) {
         let mut tasks = self.tasks.lock().await;
         if !tasks.is_empty() || *self.stop.borrow() {
             return;
         }
-        for kind in ["login", "maintenance", "setup", "model", "content"] {
+        for kind in ["maintenance", "setup", "model", "content"] {
             let state = self.clone();
             let mut stop = self.stop.subscribe();
             tasks.push(tokio::spawn(async move {
                 loop {
-                    let work = async { match kind { "login" => state.watch_login().await, "maintenance" => state.watch_maintenance().await, "model" => state.watch_model().await, "content" => state.periodic_recovery().await, _ => state.watch_setup(Value::Null).await } };
+                    let work = async {
+                        match kind {
+                            "maintenance" => state.watch_maintenance().await,
+                            "model" => state.watch_model().await,
+                            "content" => state.periodic_recovery().await,
+                            _ => state.watch_setup(Value::Null).await,
+                        }
+                    };
                     tokio::select! { _ = stop.changed() => break, result = work => if let Err(e)=result { ig_service_common::service_error("accounts.coordination_failed", &e.message); } }
                     tokio::select! { _ = stop.changed() => break, _ = tokio::time::sleep(Duration::from_secs(3)) => {} }
                 }
@@ -552,18 +426,6 @@ impl Accounts {
         for task in self.tasks.lock().await.drain(..) {
             let _ = task.await;
         }
-        let has_jobs = !self.jobs.lock().await.is_empty();
-        if has_jobs
-            && !matches!(
-                tokio::time::timeout_at(deadline, self.stop_browser_logins()).await,
-                Ok(Ok(()))
-            )
-        {
-            ig_service_common::service_error(
-                "accounts.browser_shutdown_failed",
-                "Browser login shutdown was not acknowledged",
-            );
-        }
         let mut jobs = self.jobs.lock().await;
         if tokio::time::timeout_at(deadline, async {
             while jobs.join_next().await.is_some() {}
@@ -573,24 +435,6 @@ impl Accounts {
         {
             jobs.shutdown().await;
         }
-    }
-    async fn stop_browser_logins(&self) -> Result<()> {
-        let response = self
-            .api
-            .client
-            .post(format!("{}/commands/browser.shutdown", self.api.worker_url))
-            .bearer_auth(&self.api.key)
-            .json(&json!({}))
-            .timeout(Duration::from_secs(20))
-            .send()
-            .await
-            .map_err(|_| Failure::unavailable("Browser login shutdown unavailable"))?;
-        if !response.status().is_success()
-            || api::bounded_json(response, 4096).await?["stopped"] != true
-        {
-            return Err(Failure::unavailable("Browser login cleanup unconfirmed"));
-        }
-        Ok(())
     }
     async fn watch_model(self: &Arc<Self>) -> Result<()> {
         let mut events = self.profiles.processes.setup.subscribe();
@@ -612,34 +456,6 @@ impl Accounts {
                     )
                 }
                 Err(_) => return Err(Failure::unavailable("Model setup channel ended")),
-            }
-        }
-    }
-    async fn watch_login(self: &Arc<Self>) -> Result<()> {
-        use futures_util::StreamExt;
-        let mut subscription = self
-            .subscriptions
-            .subscribe("igAccounts:loginWork", json!({}))
-            .await?;
-        let mut rows = Value::Null;
-        loop {
-            let now = api::now_ms();
-            let at = rows
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|r| api::timestamp_ms(&r["retryAfter"]))
-                .min()
-                .unwrap_or(now + 900_000)
-                .max(now + 1000);
-            tokio::select! {
-                update=subscription.next() => { let Some(update)=update else { return Err(Failure::unavailable("Login subscription ended")); }; rows=super::subscriptions::value(update).unwrap_or(Value::Null); },
-                _=tokio::time::sleep(Duration::from_millis(at-now)) => {}
-            }
-            for row in rows.as_array().into_iter().flatten() {
-                if api::timestamp_ms(&row["retryAfter"]).unwrap_or(0) <= api::now_ms() {
-                    self.queue(profiles::text(row, "profileId").into()).await;
-                }
             }
         }
     }
@@ -779,7 +595,6 @@ fn account_row(row: &Value, key: &[u8]) -> Result<Value> {
         "profileId",
         "error",
         "createdAt",
-        "retryAfter",
         "browserLoggedInAt",
     ] {
         if !row[field].is_null() {
@@ -791,7 +606,7 @@ fn account_row(row: &Value, key: &[u8]) -> Result<Value> {
 fn public_row(row: &Value, key: &[u8]) -> Value {
     match account_row(row, key) {
         Ok(mut value) => {
-            for field in ["password", "authenticatorKey", "retryAfter"] {
+            for field in ["password", "authenticatorKey"] {
                 value.as_object_mut().unwrap().remove(field);
             }
             value
@@ -804,22 +619,4 @@ fn public_row(row: &Value, key: &[u8]) -> Value {
             value
         }
     }
-}
-
-fn completion(
-    event: &str,
-    request_id: &str,
-    context: Value,
-    started: Instant,
-    error: Option<&Failure>,
-) {
-    ig_service_common::write_log_entry(json!({
-        "id": uuid::Uuid::new_v4().to_string(), "ts": api::now_ms(),
-        "requestId": request_id, "event": event, "source": "runtime", "profileId": context["profileId"],
-        "level": if error.is_some() { "error" } else { "info" },
-        "outcome": if error.is_some() { "error" } else { context["outcome"].as_str().unwrap_or("success") },
-        "durationMs": started.elapsed().as_millis() as u64, "context": context,
-        "error": error.map(|e| json!({"type":"AccountError","message":e.message})),
-        "environment": ig_service_common::log_environment("runtime")
-    }));
 }

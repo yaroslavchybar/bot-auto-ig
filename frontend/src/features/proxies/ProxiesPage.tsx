@@ -21,27 +21,16 @@ import { useProxiesPage } from './hooks/useProxiesPage'
 import { useMutation } from 'convex/react'
 import { api } from '../../../../convex/_generated/api'
 import { useState } from 'react'
-import { useLocation, useNavigate } from '@/lib/router'
 import { cn } from '@/lib/utils'
-import { PROXY_TABS, parseProxyTab, type ProxyTabId } from './proxyTabs'
-import { ProxyBlacklist } from './components/ProxyBlacklist'
 
 export function ProxiesPage() {
-  const { search } = useLocation()
-  const navigate = useNavigate()
-  const tab = parseProxyTab(new URLSearchParams(search).get('tab'))
-  const setTab = (next: ProxyTabId) => {
-    if (next !== tab) navigate(`/proxies?tab=${next}`)
-  }
-  const state = useProxiesPage(tab === 'proxies')
+  const state = useProxiesPage()
   const headerSlot = useHeaderToolbarSlot('proxies-header-slot', 480)
-  const toolbarInHeader = Boolean(headerSlot)
   const importMany = useMutation(api.proxies.importMany)
   const [importing, setImporting] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [importFile, setImportFile] = useState<File | null>(null)
   const [importType, setImportType] = useState<'http' | 'socks5'>('http')
-  const [importPurpose, setImportPurpose] = useState<'work' | 'login'>('work')
   const [importCountry, setImportCountry] = useState('')
   const [importNotice, setImportNotice] = useState('')
   const [importError, setImportError] = useState('')
@@ -64,7 +53,6 @@ export function ProxiesPage() {
       const result = await importMany({
         text: await importFile.text(),
         proxyType: importType,
-        purpose: importPurpose,
         country: importCountry,
       })
       setImportNotice(`Imported ${result.imported} proxies; skipped ${result.skipped}.`)
@@ -100,40 +88,16 @@ export function ProxiesPage() {
 
   return (
     <div className="relative flex h-full flex-col bg-shell text-ink">
-      {tab === 'proxies' && toolbarInHeader && headerSlot
+      {headerSlot
         ? createPortal(
             <div className="flex min-w-0 flex-1 items-center justify-end gap-3">{controls}</div>,
             headerSlot,
           )
-        : null}
-      <div
-        className={cn(
-          'relative z-10 flex-none px-4 pt-2 pb-2 md:px-6 md:pt-3 md:pb-3',
-          (toolbarInHeader || tab !== 'proxies') && 'md:hidden',
-        )}
-      >
-        <div className="mb-2 flex items-center gap-1 rounded-full button-toolbar-group p-1 md:hidden">
-          {PROXY_TABS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              aria-current={item.id === tab ? 'page' : undefined}
-              className={cn(
-                'h-7 flex-1 rounded-full px-2 text-xs font-medium whitespace-nowrap',
-                item.id === tab ? 'bg-panel-muted text-ink shadow-xs' : 'text-muted-copy',
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        {tab === 'proxies' && !toolbarInHeader && (
-          <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
-            {controls}
-          </div>
-        )}
-      </div>
+        : (
+            <div className="relative z-10 flex flex-none flex-col gap-3 px-4 py-2 md:flex-row md:flex-wrap md:items-center md:px-6 md:py-3">
+              {controls}
+            </div>
+          )}
 
       <Dialog
         open={importOpen}
@@ -166,7 +130,7 @@ export function ProxiesPage() {
               </p>
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor="proxy-import-type">Type</Label>
+              <Label htmlFor="proxy-import-type">Protocol</Label>
               <Select
                 value={importType}
                 onValueChange={(v) => setImportType(v as 'http' | 'socks5')}
@@ -178,22 +142,6 @@ export function ProxiesPage() {
                 <SelectContent className="panel-dropdown">
                   <SelectItem value="http">HTTP</SelectItem>
                   <SelectItem value="socks5">SOCKS5</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="proxy-import-purpose">Use for</Label>
-              <Select
-                value={importPurpose}
-                onValueChange={(v) => setImportPurpose(v as 'work' | 'login')}
-                disabled={importing}
-              >
-                <SelectTrigger id="proxy-import-purpose">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="panel-dropdown">
-                  <SelectItem value="work">Work</SelectItem>
-                  <SelectItem value="login">Login</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -224,7 +172,7 @@ export function ProxiesPage() {
           </div>
         </DialogContent>
       </Dialog>
-      {tab === 'proxies' && (importNotice || importError) && (
+      {(importNotice || importError) && (
         <div className="relative z-10 flex-none px-4 md:px-6">
           <div className="mx-auto max-w-[2000px] pb-2">
             {importNotice && (
@@ -249,35 +197,22 @@ export function ProxiesPage() {
         </div>
       )}
 
-      <div
-        className={cn(
-          'relative z-10 flex min-h-0 flex-1 flex-col px-4 md:px-6',
-          tab === 'proxies' ? '' : 'overflow-auto pb-4 md:pb-6',
-        )}
-      >
-        {tab === 'proxies' ? (
-          <div className="-mx-4 flex min-h-0 flex-1 flex-col md:-mx-6">
-            <TableCard
-              pagination={{
-                ...state.pagination,
-                pageSize: state.pageSize,
-                onPageSizeChange: state.setPageSize,
-              }}
-            >
-              <ProxiesList
-                proxies={state.proxies}
-                usage={state.usage}
-                loading={state.loading}
-                onEdit={state.handleEdit}
-                onDelete={state.handleDeleteClick}
-              />
-            </TableCard>
-          </div>
-        ) : (
-          <div className="mx-auto w-full max-w-[2000px]">
-            <ProxyBlacklist />
-          </div>
-        )}
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+        <TableCard
+          pagination={{
+            ...state.pagination,
+            pageSize: state.pageSize,
+            onPageSizeChange: state.setPageSize,
+          }}
+        >
+          <ProxiesList
+            proxies={state.proxies}
+            usage={state.usage}
+            loading={state.loading}
+            onEdit={state.handleEdit}
+            onDelete={state.handleDeleteClick}
+          />
+        </TableCard>
       </div>
 
       <Dialog open={state.isCreateOpen} onOpenChange={state.setIsCreateOpen}>

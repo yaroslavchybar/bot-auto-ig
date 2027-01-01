@@ -15,7 +15,6 @@ import type { RouteMeta } from '@/lib/routes'
 import { useLocation, useNavigate } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { SCRAPER_TABS, parseScraperTab, type ScraperTabId } from '@/features/scraper/scraperTabs'
-import { PROXY_TABS, parseProxyTab, type ProxyTabId } from '@/features/proxies/proxyTabs'
 import { useVncSessions, VncSessionsProvider } from '@/features/vnc/hooks/useVncSessions'
 
 type ProtectedLayoutShellProps = {
@@ -54,7 +53,6 @@ function LayoutShell({ routeMeta, pathname, children }: ProtectedLayoutShellProp
   const showVncCount = pathname === '/vnc'
   const showVncSession = pathname.startsWith('/vnc/session/')
   const showScraperTabs = pathname === '/scraper'
-  const showProxyTabs = pathname === '/proxies'
   const pageHeaderSlotId = PAGE_HEADER_SLOT_IDS[pathname]
 
   return (
@@ -85,7 +83,6 @@ function LayoutShell({ routeMeta, pathname, children }: ProtectedLayoutShellProp
               )}
             </div>
             {showScraperTabs ? <ScraperHeaderTabs /> : null}
-            {showProxyTabs ? <ProxyHeaderTabs /> : null}
             {pageHeaderSlotId ? (
               <div
                 id={pageHeaderSlotId}
@@ -120,39 +117,6 @@ function ScraperHeaderTabs() {
     <nav aria-label="Scraper sections" className="hidden shrink-0 items-center md:flex">
       <div className="flex items-center gap-1 rounded-full button-toolbar-group p-1">
         {SCRAPER_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => select(tab.id)}
-            aria-current={tab.id === active ? 'page' : undefined}
-            className={cn(
-              'h-7 rounded-full px-3 text-xs font-medium whitespace-nowrap',
-              tab.id === active
-                ? 'bg-panel-muted text-ink shadow-xs'
-                : 'text-muted-copy hover:text-ink',
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-    </nav>
-  )
-}
-
-function ProxyHeaderTabs() {
-  const { search } = useLocation()
-  const navigate = useNavigate()
-  const active = parseProxyTab(new URLSearchParams(search).get('tab'))
-
-  const select = (tab: ProxyTabId) => {
-    if (tab !== active) navigate(`/proxies?tab=${tab}`)
-  }
-
-  return (
-    <nav aria-label="Proxy sections" className="hidden shrink-0 items-center md:flex">
-      <div className="flex items-center gap-1 rounded-full button-toolbar-group p-1">
-        {PROXY_TABS.map((tab) => (
           <button
             key={tab.id}
             type="button"

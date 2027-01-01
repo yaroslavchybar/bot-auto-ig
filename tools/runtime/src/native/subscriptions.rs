@@ -99,7 +99,6 @@ fn allowed(name: &str) -> bool {
         name,
         "scraper:work"
             | "profiles/queries:maintenanceWork"
-            | "igAccounts:loginWork"
             | "igAccounts:setupWork"
             | "automations/queries:runtimeSnapshot"
             | "routines:access"

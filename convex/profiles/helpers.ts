@@ -70,7 +70,6 @@ async function assertProxyLimit(ctx: any, proxyRaw: unknown, proxyTypeRaw: unkno
 		ctx.db.query("profiles").collect(),
 	]);
 	const row = proxies.find((p: any) => proxyKey(p.proxy, p.proxyType) === key);
-	if (row?.purpose === 'login') throw new DomainError('VALIDATION', 'Login proxies cannot be assigned to profiles');
 	const limit = row ? resolveMaxProfiles(row) : DEFAULT_MAX_PROFILES;
 	const used = profiles.filter((p: any) =>
 		String(p._id) !== String(excludeProfileId) && proxyKey(p.proxy, p.proxyType) === key,

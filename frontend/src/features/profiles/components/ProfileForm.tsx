@@ -190,7 +190,6 @@ function SavedProxyPicker({
     search,
     cursor: position.cursor,
     pageSize: DEFAULT_PAGE_SIZE,
-    purpose: 'work',
   })
   const saved = data?.page ?? []
   const currentKey = proxyUsageKey(currentProxy, currentProxyType)

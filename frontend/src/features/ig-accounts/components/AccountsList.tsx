@@ -47,7 +47,7 @@ export function StatusBadge({ account }: { account: Account }) {
           variant="outline"
           className="border-status-info-border bg-status-info-soft text-[10px] tracking-[0.14em] text-status-info uppercase"
         >
-          {account.browserLoggedInAt ? 'Browser logged in' : 'Assigned'}
+          Manual login required
         </Badge>
       )
     case 'connected':

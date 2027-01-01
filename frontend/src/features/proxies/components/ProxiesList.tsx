@@ -16,7 +16,6 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { useNow } from '@/hooks/use-now'
 import { Globe, MoreHorizontal, Pencil, RefreshCw, Trash2 } from 'lucide-react'
 import type { ProxyItem } from '../types'
 import type { ProxyUsage } from '../utils/proxyUsage'
@@ -82,31 +81,13 @@ function ProxyTypeBadge({ proxyType }: { proxyType: string }) {
   )
 }
 
-function ProxyPurposeBadge({ purpose }: { purpose: ProxyItem['purpose'] }) {
-  return (
-    <Badge variant="outline" className="text-[11px] capitalize">
-      {purpose}
-    </Badge>
-  )
-}
-
 function ProxyUsageCell({
   proxy,
   usage,
-  now,
 }: {
   proxy: ProxyItem
   usage: ProxyUsage
-  now: number
 }) {
-  if (proxy.purpose === 'login')
-    return (
-      <span className="text-xs text-subtle-copy">
-        {proxy.loginCooldownUntil && proxy.loginCooldownUntil > now
-          ? `Available ${new Date(proxy.loginCooldownUntil).toLocaleString()}`
-          : 'Ready for login'}
-      </span>
-    )
   const over = usage.count > proxy.maxProfiles
   return (
     <div className="flex flex-col gap-0.5">
@@ -130,13 +111,11 @@ function ProxyUsageCell({
 function ProxyMobileCard({
   proxy,
   usage,
-  now,
   onEdit,
   onDelete,
 }: {
   proxy: ProxyItem
   usage: ProxyUsage
-  now: number
   onEdit: (proxy: ProxyItem) => void
   onDelete: (proxy: ProxyItem) => void
 }) {
@@ -152,7 +131,6 @@ function ProxyMobileCard({
           <div className="flex items-center gap-2">
             <h3 className="truncate text-base font-semibold text-ink">{proxy.name}</h3>
             <ProxyTypeBadge proxyType={proxy.proxyType} />
-            <ProxyPurposeBadge purpose={proxy.purpose} />
           </div>
           <p className="mt-2 truncate font-mono text-xs text-subtle-copy">
             {maskProxyForDisplay(proxy.proxy)}
@@ -160,29 +138,20 @@ function ProxyMobileCard({
           {proxy.country && (
             <p className="mt-1 text-xs text-subtle-copy">{proxy.country.toUpperCase()}</p>
           )}
-          {proxy.purpose === 'login' && (
-            <p className="mt-1 text-xs text-subtle-copy">
-              {proxy.loginCooldownUntil && proxy.loginCooldownUntil > now
-                ? `Available ${new Date(proxy.loginCooldownUntil).toLocaleString()}`
-                : 'Ready for login'}
-            </p>
-          )}
-          {proxy.purpose === 'work' && (
-            <p className="mt-1 text-xs text-subtle-copy">
-              Usage:{' '}
-              <span
-                className={cn(
-                  'font-mono font-medium',
-                  usage.count > proxy.maxProfiles ? 'text-status-danger' : 'text-ink',
-                )}
-              >
-                {usage.count}/{proxy.maxProfiles}
-              </span>
-              {usage.profileNames.length > 0 && (
-                <span className="ml-1">{usage.profileNames.join(', ')}</span>
+          <p className="mt-1 text-xs text-subtle-copy">
+            Usage:{' '}
+            <span
+              className={cn(
+                'font-mono font-medium',
+                usage.count > proxy.maxProfiles ? 'text-status-danger' : 'text-ink',
               )}
-            </p>
-          )}
+            >
+              {usage.count}/{proxy.maxProfiles}
+            </span>
+            {usage.profileNames.length > 0 && (
+              <span className="ml-1">{usage.profileNames.join(', ')}</span>
+            )}
+          </p>
         </div>
         <div onClick={(event) => event.stopPropagation()}>
           <ProxyActionsMenu proxy={proxy} onEdit={onEdit} onDelete={onDelete} />
@@ -207,14 +176,12 @@ function ProxyMobileCard({
 function ProxyDesktopRow({
   proxy,
   usage,
-  now,
   idx,
   onEdit,
   onDelete,
 }: {
   proxy: ProxyItem
   usage: ProxyUsage
-  now: number
   idx: number
   onEdit: (proxy: ProxyItem) => void
   onDelete: (proxy: ProxyItem) => void
@@ -231,10 +198,7 @@ function ProxyDesktopRow({
         )}
       </TableCell>
       <TableCell>
-        <div className="flex gap-1">
-          <ProxyTypeBadge proxyType={proxy.proxyType} />
-          <ProxyPurposeBadge purpose={proxy.purpose} />
-        </div>
+        <ProxyTypeBadge proxyType={proxy.proxyType} />
       </TableCell>
       <TableCell>
         <span className="font-mono text-xs text-subtle-copy">
@@ -242,7 +206,7 @@ function ProxyDesktopRow({
         </span>
       </TableCell>
       <TableCell>
-        <ProxyUsageCell proxy={proxy} usage={usage} now={now} />
+        <ProxyUsageCell proxy={proxy} usage={usage} />
       </TableCell>
       <TableCell className="pr-4 text-right">
         <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100">
@@ -267,13 +231,6 @@ function ProxyDesktopRow({
 
 export function ProxiesList({ proxies, usage, loading, onEdit, onDelete }: ProxiesListProps) {
   const isMobile = useIsMobile()
-  const cooldownUntil = Math.max(
-    0,
-    ...proxies
-      .filter((proxy) => proxy.purpose === 'login')
-      .map((proxy) => proxy.loginCooldownUntil ?? 0),
-  )
-  const now = useNow(30_000, cooldownUntil)
 
   if (loading && proxies.length === 0) {
     return (
@@ -300,7 +257,6 @@ export function ProxiesList({ proxies, usage, loading, onEdit, onDelete }: Proxi
           <ProxyMobileCard
             key={proxy.id}
             proxy={proxy}
-            now={now}
             usage={usage[proxy.id] ?? { count: 0, profileNames: [] }}
             onEdit={onEdit}
             onDelete={onDelete}
@@ -316,7 +272,7 @@ export function ProxiesList({ proxies, usage, loading, onEdit, onDelete }: Proxi
         <TableRow className="border-b border-line-soft bg-transparent hover:bg-transparent">
           <TableHead className="h-12 w-[80px] pl-4 font-medium text-muted-copy">No.</TableHead>
           <TableHead className="h-12 font-medium text-muted-copy">Name</TableHead>
-          <TableHead className="h-12 w-[120px] font-medium text-muted-copy">Type</TableHead>
+          <TableHead className="h-12 w-[120px] font-medium text-muted-copy">Protocol</TableHead>
           <TableHead className="h-12 w-full font-medium text-muted-copy">Proxy</TableHead>
           <TableHead className="h-12 w-[220px] font-medium text-muted-copy">Usage</TableHead>
           <TableHead className="h-12 w-[140px] pr-4 text-right font-medium text-muted-copy">
@@ -329,7 +285,6 @@ export function ProxiesList({ proxies, usage, loading, onEdit, onDelete }: Proxi
           <ProxyDesktopRow
             key={proxy.id}
             proxy={proxy}
-            now={now}
             usage={usage[proxy.id] ?? { count: 0, profileNames: [] }}
             idx={idx}
             onEdit={onEdit}

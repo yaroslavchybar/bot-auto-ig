@@ -127,23 +127,10 @@ test('pause blocks automation, scraping, warm-up, and browser-cookie calls while
 
 test('automation pause controls and the profile menu share one persistent flag', async () => {
   const s = await setup()
-  await s.t.run((ctx) =>
-    ctx.db.insert('igAccounts', {
-      usernameHash: 'account',
-      ciphertext: 'encrypted',
-      profileId: s.profileId,
-      status: 'assigned',
-      createdAt: 0,
-    }),
-  )
-  const loginWork = () => s.t.query(api.igAccounts.loginWork, { bridgeToken: 'test' })
-  expect(await loginWork()).toHaveLength(1)
   await s.t.mutation(api.routines.setAccount, { profileId: s.profileId, paused: true })
   expect((await s.t.run((ctx) => ctx.db.get(s.profileId)))?.paused).toBe(true)
-  expect(await loginWork()).toEqual([])
   await s.pause(false)
   expect(await s.t.run(ctx => ctx.db.query('accountProgress').unique())).not.toHaveProperty('paused')
-  expect(await loginWork()).toHaveLength(1)
   await s.pause(true)
   await s.t.mutation(api.routines.setAccount, { profileId: s.profileId, paused: false })
   expect((await s.t.run((ctx) => ctx.db.get(s.profileId)))?.paused).toBe(false)

@@ -16,12 +16,6 @@ import {
 export { proxyKey } from '../server/shared/proxy'
 
 export const DEFAULT_MAX_PROFILES = 3
-const purposeValidator = v.union(v.literal('work'), v.literal('login'))
-export type ProxyPurpose = 'work' | 'login'
-
-export function proxyPurpose(row: { purpose?: ProxyPurpose }): ProxyPurpose {
-  return row.purpose ?? 'work'
-}
 
 export function cleanProxyFields(proxy: unknown, proxyType: unknown) {
   try {
@@ -38,25 +32,18 @@ export function resolveMaxProfiles(row: { maxProfiles?: unknown }): number {
 
 type ProxyListRow = Pick<
   Doc<'proxies'>,
-  '_id' | 'name' | 'proxy' | 'proxyType' | 'country' | 'loginCooldownUntil'
-> & { purpose: ProxyPurpose; maxProfiles: number }
+  '_id' | 'name' | 'proxy' | 'proxyType' | 'country'
+> & { maxProfiles: number }
 type ProxyPageRow = ProxyListRow & { usage: { count: number; profileNames: string[] } }
 
 export const listBatchInternal = internalQuery({
   args: {
     cursor: v.union(v.string(), v.null()),
     count: v.number(),
-    purpose: v.optional(purposeValidator),
   },
-  handler: async (ctx, { cursor, count, purpose }): Promise<CursorPage<ProxyListRow>> => {
+  handler: async (ctx, { cursor, count }): Promise<CursorPage<ProxyListRow>> => {
     const rows = ctx.db.query('proxies').withIndex('by_created')
-    const filtered =
-      purpose === 'work'
-        ? rows.filter((q) => q.neq(q.field('purpose'), 'login'))
-        : purpose === 'login'
-          ? rows.filter((q) => q.eq(q.field('purpose'), 'login'))
-          : rows
-    const result = await filtered.paginate({
+    const result = await rows.paginate({
       cursor,
       numItems: count,
       maximumRowsRead: count,
@@ -70,8 +57,6 @@ export const listBatchInternal = internalQuery({
         proxy: row.proxy,
         proxyType: row.proxyType,
         country: row.country,
-        loginCooldownUntil: row.loginCooldownUntil,
-        purpose: proxyPurpose(row),
         maxProfiles: resolveMaxProfiles(row),
       })),
     }
@@ -83,18 +68,17 @@ export const listPage = query({
     search: v.string(),
     cursor: v.union(v.string(), v.null()),
     pageSize: v.number(),
-    purpose: v.optional(purposeValidator),
   },
   handler: async (
     ctx,
-    { search, cursor, pageSize, purpose },
+    { search, cursor, pageSize },
   ): Promise<CursorPage<ProxyPageRow>> => {
     if (!isPageSize(pageSize)) throw new DomainError('VALIDATION', 'Invalid page size')
     const term = search.trim().toLowerCase()
     const result = await scanPage<ProxyListRow>(
       (next, count) =>
-        ctx.runQuery(internal.proxies.listBatchInternal, { cursor: next, count, purpose }),
-      (row) => matchesSearch(term, [row.name, row.proxy, row.proxyType, row.purpose, row.country]),
+        ctx.runQuery(internal.proxies.listBatchInternal, { cursor: next, count }),
+      (row) => matchesSearch(term, [row.name, row.proxy, row.proxyType, row.country]),
       cursor,
       pageSize,
     )
@@ -102,15 +86,12 @@ export const listPage = query({
       ...result,
       page: await Promise.all(
         result.page.map(async (row) => {
-          const profiles =
-            row.purpose === 'work'
-              ? await ctx.db
-                  .query('proxyProfileAssignments')
-                  .withIndex('by_proxy', (q) =>
-                    q.eq('proxy', row.proxy).eq('proxyType', row.proxyType),
-                  )
-                  .collect()
-              : []
+          const profiles = await ctx.db
+            .query('proxyProfileAssignments')
+            .withIndex('by_proxy', (q) =>
+              q.eq('proxy', row.proxy).eq('proxyType', row.proxyType),
+            )
+            .collect()
           return {
             ...row,
             usage: {
@@ -141,32 +122,22 @@ function cleanMaxProfiles(maxProfiles: unknown): number {
   return n
 }
 
-function cleanCountry(country: unknown, purpose: ProxyPurpose): string | undefined {
+function cleanCountry(country: unknown): string | undefined {
   const value = typeof country === 'string' ? country.trim().toLowerCase() : ''
-  if (!value && purpose === 'work') return undefined
+  if (!value) return undefined
   if (!/^[a-z]{2}$/.test(value))
     throw new DomainError('VALIDATION', 'Choose a two-letter proxy country')
   return value
 }
 
-export const loginInternal = internalQuery({
-  args: {},
-  handler: async (ctx) =>
-    ctx.db
-      .query('proxies')
-      .withIndex('by_purpose', (q) => q.eq('purpose', 'login'))
-      .collect(),
-})
-
 export const importMany = mutation({
   args: {
     text: v.string(),
     proxyType: v.union(v.literal('http'), v.literal('socks5')),
-    purpose: purposeValidator,
     country: v.string(),
   },
-  handler: async (ctx, { text, proxyType, purpose, country }) => {
-    const normalizedCountry = cleanCountry(country, purpose)
+  handler: async (ctx, { text, proxyType, country }) => {
+    const normalizedCountry = cleanCountry(country)
     if (!normalizedCountry) throw new DomainError('VALIDATION', 'Choose an import country')
     const lines = text
       .split(/\r?\n/)
@@ -201,7 +172,6 @@ export const importMany = mutation({
       await ctx.db.insert('proxies', {
         name,
         ...fields,
-        purpose,
         country: normalizedCountry,
         maxProfiles: DEFAULT_MAX_PROFILES,
         createdAt: Date.now(),
@@ -219,7 +189,6 @@ export const create = mutation({
     name: v.string(),
     proxy: v.string(),
     proxyType: v.string(),
-    purpose: v.optional(purposeValidator),
     country: v.optional(v.string()),
     maxProfiles: v.optional(v.number()),
   },
@@ -228,8 +197,7 @@ export const create = mutation({
     const { proxy, proxyType } = cleanProxyFields(args.proxy, args.proxyType)
     if (!proxy) throw new DomainError('VALIDATION', 'proxy is required')
     const maxProfiles = cleanMaxProfiles(args.maxProfiles)
-    const purpose = args.purpose ?? 'work'
-    const country = cleanCountry(args.country, purpose)
+    const country = cleanCountry(args.country)
     const existing = await ctx.db
       .query('proxies')
       .withIndex('by_name', (q) => q.eq('name', name))
@@ -242,7 +210,6 @@ export const create = mutation({
       name,
       proxy,
       proxyType,
-      purpose,
       country,
       maxProfiles,
       createdAt: Date.now(),
@@ -257,7 +224,6 @@ export const update = mutation({
     name: v.string(),
     proxy: v.string(),
     proxyType: v.string(),
-    purpose: v.optional(purposeValidator),
     country: v.optional(v.string()),
     maxProfiles: v.optional(v.number()),
   },
@@ -283,13 +249,7 @@ export const update = mutation({
     const assigned = oldKey
       ? profiles.filter((profile) => proxyKey(profile.proxy, profile.proxyType) === oldKey)
       : []
-    const purpose = args.purpose ?? proxyPurpose(existing)
-    const country = cleanCountry(args.country ?? existing.country, purpose)
-    if ((oldKey !== proxy || purpose !== proxyPurpose(existing)) &&
-        ((existing.loginClaim?.expiresAt ?? 0) > Date.now() || (existing.loginCooldownUntil ?? 0) > Date.now()))
-      throw new DomainError('CONFLICT', 'Wait for the login claim and cooldown to finish before changing this proxy')
-    if (purpose === 'login' && assigned.length)
-      throw new DomainError('CONFLICT', 'Reassign profiles before marking this proxy for login')
+    const country = cleanCountry(args.country ?? existing.country)
     if (oldKey === proxy && assigned.length > maxProfiles)
       throw new DomainError('VALIDATION', 'Profile limit is too small for the assigned profiles')
     if (oldKey && oldKey !== proxy) {
@@ -317,7 +277,7 @@ export const update = mutation({
         await syncProxyUsage(ctx, { ...profile, proxy, proxyType })
       }
     }
-    await ctx.db.patch(args.id, { name, proxy, proxyType, purpose, country, maxProfiles })
+    await ctx.db.patch(args.id, { name, proxy, proxyType, country, maxProfiles })
     return await ctx.db.get(args.id)
   },
 })
@@ -327,8 +287,6 @@ export const remove = mutation({
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.id)
     if (!existing) return true
-    if ((existing.loginClaim?.expiresAt ?? 0) > Date.now() || (existing.loginCooldownUntil ?? 0) > Date.now())
-      throw new DomainError('CONFLICT', 'Wait for the login claim and cooldown to finish before deleting this proxy')
     const key = proxyKey(existing.proxy, existing.proxyType)
     const profiles = await ctx.db.query('profiles').collect()
     if (key && profiles.some((profile) => proxyKey(profile.proxy, profile.proxyType) === key))

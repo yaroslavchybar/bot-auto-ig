@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vite-plus/test'
 import { api, internal } from '../../convex/_generated/api'
 import { createConvexTest, seedModel, seedProfile } from './helpers'
 
-test('login retries and setup starts are rounded up, reject invalid times, and allow retry clearing', async () => {
+test('setup starts are rounded up and reject invalid times', async () => {
   const t = createConvexTest()
   const list = (await seedModel(t, 'Model'))!
   const profile = (await seedProfile(t))!
@@ -16,27 +16,6 @@ test('login retries and setup starts are rounded up, reject invalid times, and a
   const account = (await t.query(internal.igAccounts.availableInternal, { count: 1 })).page[0]!
   await t.mutation(internal.igAccounts.assignInternal, { id: account._id, profileId: profile._id })
   const timestamp = Date.now() + 60_000.25
-  await t.mutation(internal.igAccounts.setStateInternal, {
-    id: account._id,
-    status: 'assigned',
-    retryAfter: timestamp,
-  })
-  expect((await t.query(internal.igAccounts.byIdInternal, { id: account._id }))?.retryAfter).toBe(
-    Math.ceil(timestamp),
-  )
-  for (const retryAfter of [-1, Number.MAX_SAFE_INTEGER + 1]) {
-    await expect(
-      t.mutation(internal.igAccounts.setStateInternal, {
-        id: account._id,
-        status: 'assigned',
-        retryAfter,
-      }),
-    ).rejects.toThrow('Invalid login retry time')
-  }
-  await t.mutation(internal.igAccounts.setStateInternal, { id: account._id, status: 'assigned' })
-  expect(
-    (await t.query(internal.igAccounts.byIdInternal, { id: account._id }))?.retryAfter,
-  ).toBeUndefined()
   for (const startedAt of [0, -1, Number.MAX_SAFE_INTEGER + 1]) {
     await expect(
       t.mutation(internal.modelSetup.modelSetupEnrollInternal, {
@@ -247,125 +226,35 @@ test.each(['post', 'avatar', 'username'] as const)('pending %s prevents model ch
   expect((await t.query(internal.modelSetup.modelSetupListInternal, {}))[0]?.pending).toBeUndefined()
 })
 
-test('browser login records a connected browser account and starts model setup', async () => {
+test('assigned accounts wait for manual login and preserve their first login time', async () => {
   vi.stubEnv('INTERNAL_API_KEY', 'test-bridge')
   const t = createConvexTest()
-  const loginProxy = (await t.mutation(api.proxies.create, {
-    name: 'Login proxy', proxy: 'http://user:pass@host:8080', proxyType: 'http',
-    purpose: 'login', country: 'us',
-  }))!
   await t.mutation(internal.igAccounts.importEncryptedInternal, {
     rows: [{ usernameHash: 'b'.repeat(64), ciphertext: 'encrypted' }],
   })
   const account = (await t.query(internal.igAccounts.availableInternal, { count: 1 })).page[0]!
   const profile = (await seedProfile(t, { name: 'scheduled' }))!
   await t.mutation(internal.igAccounts.assignInternal, { id: account._id, profileId: profile._id })
-  await expect(t.query(api.igAccounts.loginWork, { bridgeToken: 'wrong' }))
-    .rejects.toThrow('Unauthorized')
-  expect(await t.query(api.igAccounts.loginWork, { bridgeToken: 'test-bridge' }))
-    .toEqual([{ profileId: profile._id, retryAfter: 0 }])
-  const browserLoggedInAt = Date.now()
-  const cooldownMs = 4 * 24 * 60 * 60_000
-  const claimToken = '11111111-1111-4111-8111-111111111111'
-  await expect(t.mutation(internal.igAccounts.recordBrowserLoginInternal, {
-    id: account._id, browserLoggedInAt: -1,
-    loginProxyId: loginProxy._id, claimToken, cooldownMs,
-  })).rejects.toThrow('Invalid browser login time')
-  expect(await t.mutation(internal.igAccounts.claimLoginProxyInternal,
-    { id: account._id, loginProxyId: loginProxy._id, proxy: loginProxy.proxy, token: claimToken })).toBe(true)
-  expect(await t.mutation(internal.igAccounts.recordBrowserLoginInternal, {
-    id: account._id, browserLoggedInAt,
-    loginProxyId: loginProxy._id, claimToken, cooldownMs,
-  })).toEqual({ cooldownRecorded: true })
+  const work = () => t.query(api.igAccounts.setupWork, { bridgeToken: 'test-bridge', cursor: null })
+  await expect(t.query(api.igAccounts.setupWork, { bridgeToken: 'wrong', cursor: null })).rejects.toThrow('Unauthorized')
+  expect((await work()).rows).toHaveLength(0)
+  expect((await t.run(ctx => ctx.db.get(account._id)))?.browserLoggedInAt).toBeUndefined()
+  const mark = (igLoggedIn: boolean) => t.mutation(api.profiles.mutations.setIgState, { profileId: profile._id, igLoggedIn })
+  await mark(true)
+  const linked = await t.run(ctx => ctx.db.get(account._id))
+  expect(linked?.status).toBe('connected')
+  const browserLoggedInAt = linked?.browserLoggedInAt
+  expect(browserLoggedInAt).toBeGreaterThan(0)
   expect((await t.query(internal.igAccounts.byIdInternal, { id: account._id }))?.browserLoggedInAt)
     .toBe(browserLoggedInAt)
-  const savedProxy = (await t.run(ctx => ctx.db.get(loginProxy._id)))!
-  expect(savedProxy.loginCooldownUntil).toBeGreaterThanOrEqual(browserLoggedInAt + cooldownMs)
-  expect(savedProxy.loginCooldownAccountId).toBe(account._id)
-  expect(savedProxy.loginClaim).toBeUndefined()
   await t.mutation(internal.igAccounts.assignInternal, { id: account._id, profileId: profile._id })
-  expect((await t.query(internal.profiles.queries.getByIdInternal, { profileId: profile._id }))?.igLoggedIn).toBe(true)
-  expect(await t.query(api.igAccounts.loginWork, { bridgeToken: 'test-bridge' })).toEqual([])
-  await t.mutation(internal.igAccounts.recordBrowserLoginInternal, {
-    id: account._id, browserLoggedInAt: browserLoggedInAt + 60_000,
-    loginProxyId: loginProxy._id, claimToken, cooldownMs,
-  })
+  expect((await work()).rows).toHaveLength(1)
+  await mark(false)
+  expect((await work()).rows).toHaveLength(0)
+  await mark(true)
   expect((await t.query(internal.igAccounts.byIdInternal, { id: account._id }))?.browserLoggedInAt).toBe(browserLoggedInAt)
   await t.mutation(internal.profiles.mutations.beginDeleteInternal, { name: 'scheduled' })
   await t.mutation(internal.profiles.mutations.removeByIdInternal, { profileId: profile._id })
   expect(await t.query(internal.igAccounts.byIdInternal, { id: account._id })).toBeNull()
   vi.unstubAllEnvs()
-})
-
-test('a Login proxy claim blocks another account before login and cooldown blocks reuse', async () => {
-  const t = createConvexTest()
-  const proxy = (await t.mutation(api.proxies.create, {
-    name: 'Login proxy', proxy: 'http://user:pass@host:8080', proxyType: 'http',
-    purpose: 'login', country: 'us',
-  }))!
-  await t.mutation(internal.igAccounts.importEncryptedInternal, { rows: [
-    { usernameHash: 'e'.repeat(64), ciphertext: 'encrypted-one' },
-    { usernameHash: 'f'.repeat(64), ciphertext: 'encrypted-two' },
-  ] })
-  const [first, second] = (await t.query(internal.igAccounts.availableInternal, { count: 2 })).page
-  const firstProfile = (await seedProfile(t, { name: 'first' }))!
-  const secondProfile = (await seedProfile(t, { name: 'second' }))!
-  await t.mutation(internal.igAccounts.assignInternal, { id: first!._id, profileId: firstProfile._id })
-  await t.mutation(internal.igAccounts.assignInternal, { id: second!._id, profileId: secondProfile._id })
-  const firstToken = '11111111-1111-4111-8111-111111111111'
-  const secondToken = '22222222-2222-4222-8222-222222222222'
-  expect(await t.mutation(internal.igAccounts.claimLoginProxyInternal,
-    { id: first!._id, loginProxyId: proxy._id, proxy: proxy.proxy, token: firstToken })).toBe(true)
-  expect(await t.mutation(internal.igAccounts.claimLoginProxyInternal,
-    { id: second!._id, loginProxyId: proxy._id, proxy: proxy.proxy, token: secondToken })).toBe(false)
-  await t.mutation(internal.igAccounts.releaseLoginProxyInternal,
-    { id: first!._id, loginProxyId: proxy._id, token: secondToken })
-  expect(await t.mutation(internal.igAccounts.claimLoginProxyInternal,
-    { id: second!._id, loginProxyId: proxy._id, proxy: proxy.proxy, token: secondToken })).toBe(false)
-  expect(await t.mutation(internal.igAccounts.recordBrowserLoginInternal, {
-    id: first!._id, loginProxyId: proxy._id, claimToken: firstToken,
-    browserLoggedInAt: Date.now(), cooldownMs: 3 * 24 * 60 * 60_000,
-  })).toEqual({ cooldownRecorded: true })
-  expect(await t.mutation(internal.igAccounts.claimLoginProxyInternal,
-    { id: second!._id, loginProxyId: proxy._id, proxy: proxy.proxy, token: secondToken })).toBe(false)
-  expect((await t.query(internal.igAccounts.byIdInternal, { id: second!._id }))?.browserLoggedInAt)
-    .toBeUndefined()
-})
-
-test('a lost claim does not erase a confirmed browser login', async () => {
-  const t = createConvexTest()
-  const proxy = (await t.mutation(api.proxies.create, {
-    name: 'Login proxy', proxy: 'http://user:pass@host:8080', proxyType: 'http',
-    purpose: 'login', country: 'us',
-  }))!
-  await t.mutation(internal.igAccounts.importEncryptedInternal, { rows: [
-    { usernameHash: '1'.repeat(64), ciphertext: 'encrypted-one' },
-    { usernameHash: '2'.repeat(64), ciphertext: 'encrypted-two' },
-  ] })
-  const [first, second] = (await t.query(internal.igAccounts.availableInternal, { count: 2 })).page
-  const profile = (await seedProfile(t, { name: 'browser-success' }))!
-  const other = (await seedProfile(t, { name: 'other' }))!
-  await t.mutation(internal.igAccounts.assignInternal, { id: first!._id, profileId: profile._id })
-  await t.mutation(internal.igAccounts.assignInternal, { id: second!._id, profileId: other._id })
-  const firstToken = '11111111-1111-4111-8111-111111111111'
-  const secondToken = '22222222-2222-4222-8222-222222222222'
-  await t.mutation(internal.igAccounts.claimLoginProxyInternal,
-    { id: first!._id, loginProxyId: proxy._id, proxy: proxy.proxy, token: firstToken })
-  await t.mutation(internal.igAccounts.releaseLoginProxyInternal,
-    { id: first!._id, loginProxyId: proxy._id, token: firstToken })
-  await t.mutation(internal.igAccounts.claimLoginProxyInternal,
-    { id: second!._id, loginProxyId: proxy._id, proxy: proxy.proxy, token: secondToken })
-  await t.mutation(internal.igAccounts.releaseLoginProxyInternal,
-    { id: first!._id, loginProxyId: proxy._id, token: firstToken })
-  const browserLoggedInAt = Date.now()
-  expect(await t.mutation(internal.igAccounts.recordBrowserLoginInternal, {
-    id: first!._id, loginProxyId: proxy._id, claimToken: firstToken,
-    browserLoggedInAt,
-    cooldownMs: 4 * 24 * 60 * 60_000,
-  })).toEqual({ cooldownRecorded: false })
-  expect((await t.query(internal.profiles.queries.getByIdInternal,
-    { profileId: profile._id }))?.igLoggedIn).toBe(true)
-  expect((await t.query(internal.igAccounts.byIdInternal,
-    { id: first!._id }))?.browserLoggedInAt).toBe(browserLoggedInAt)
-  expect((await t.run(ctx => ctx.db.get(proxy._id)))?.loginClaim?.accountId).toBe(second!._id)
 })

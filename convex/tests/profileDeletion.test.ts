@@ -234,7 +234,7 @@ test('large lead cleanup continues in batches and rejects cleanup for a live pro
   }
 })
 
-test('deletion removes login-proxy account references while preserving shared cooldowns', async () => {
+test('deletion removes linked accounts and preserves saved proxies', async () => {
   const t = createConvexTest()
   const profile = (await seedProfile(t))!
   const { proxyId, accountId } = await t.run(async (ctx) => {
@@ -245,22 +245,17 @@ test('deletion removes login-proxy account references while preserving shared co
       ciphertext: 'encrypted',
       createdAt: 1, })
     const proxyId = await ctx.db.insert('proxies', {
-      name: 'Login proxy',
-      purpose: 'login',
+      name: 'Shared proxy',
       proxy: '127.0.0.1:8080',
       proxyType: 'http',
       createdAt: 1,
-      loginCooldownAccountId: accountId,
-      loginCooldownUntil: 999999,
-      loginClaim: { accountId, token: 'claim', expiresAt: 999999 }, })
+    })
     return { proxyId, accountId }
   })
   await t.mutation(internal.profiles.mutations.beginDeleteInternal, { name: profile.name })
   await t.mutation(internal.profiles.mutations.removeByIdInternal, { profileId: profile._id })
   const proxy = await t.run((ctx) => ctx.db.get(proxyId))
-  expect(proxy).toMatchObject({ loginCooldownUntil: 999999 })
-  expect(proxy).not.toHaveProperty('loginClaim')
-  expect(proxy).not.toHaveProperty('loginCooldownAccountId')
+  expect(proxy).toMatchObject({ name: 'Shared proxy' })
   expect(await t.run((ctx) => ctx.db.get(accountId))).toBeNull()
 })
 

@@ -23,8 +23,6 @@ pub fn router() -> Router<Arc<Api>> {
         .route("/api/ig-accounts/page/", get(page))
         .route("/api/ig-accounts/available-count", get(available_count))
         .route("/api/ig-accounts/available-count/", get(available_count))
-        .route("/api/ig-accounts/blacklist", get(blacklist))
-        .route("/api/ig-accounts/blacklist/", get(blacklist))
         .route("/api/ig-accounts/warmup", get(warmup))
         .route("/api/ig-accounts/warmup/", get(warmup))
         .route(
@@ -43,9 +41,6 @@ async fn available_count(Services(native): Services) -> Result<Json<Value>> {
     Ok(Json(
         native.accounts.store("availableCount", json!({})).await?,
     ))
-}
-async fn blacklist(Services(native): Services) -> Result<Json<Value>> {
-    Ok(Json(native.accounts.proxies.blacklist().await?))
 }
 async fn warmup(Services(native): Services) -> Result<Json<Value>> {
     Ok(Json(
@@ -134,11 +129,6 @@ async fn create_batch(Services(native): Services, JsonBody(body): JsonBody) -> R
             )));
         }
         let created=accounts.api.convex(Method::POST,"/api/profiles/create-for-model",Some(&json!({"modelId":model,"accounts":available.iter().map(|a|json!({"id":a["id"],"username":a["username"]})).collect::<Vec<_>>()}))).await?;
-        for row in created.as_array().into_iter().flatten() {
-            accounts
-                .queue(profiles::text(row, "profileId").into())
-                .await;
-        }
         json!({"count":created.as_array().map_or(0,Vec::len),"created":created})
     };
     Ok(Json(value))

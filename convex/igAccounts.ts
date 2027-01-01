@@ -1,12 +1,10 @@
 import { connectionStatus, withConnectionStatus } from './accountConnection'
-import type { Id } from './_generated/dataModel'
-import { patchProfile } from './workerMetadata'
 import { v } from 'convex/values'
+import { internal } from './_generated/api'
 import {
   internalMutation,
   internalQuery,
   query,
-  type MutationCtx,
 } from './_generated/server'
 import { DomainError } from './errors'
 import { requireServerBridgeAuth } from './serverBridgeAuth'
@@ -18,6 +16,37 @@ const status = v.union(
   v.literal('connected'),
   v.literal('invalid'),
 )
+
+export const migrateLoginFields = internalMutation({
+  args: { table: v.union(v.literal('proxies'), v.literal('igAccounts')) },
+  handler: async (ctx, { table }) => {
+    const name = 'manual-login-v1-' + table
+    const state = await ctx.db.query('runtimeMigrations').withIndex('by_name', q => q.eq('name', name)).unique()
+    if (state?.done) return
+    const batch = await ctx.db.query(table).paginate({
+      cursor: state?.cursor ?? null, numItems: 100, maximumBytesRead: SCAN_BATCH_BYTES,
+    })
+    for (const row of batch.page) {
+      if ('usernameHash' in row) {
+        if (row.retryAfter !== undefined) {
+          await ctx.db.patch(row._id, {
+            retryAfter: undefined,
+            error: row.status === 'assigned' ? undefined : row.error,
+          })
+        }
+      } else if (row.purpose || row.loginClaim || row.loginCooldownUntil !== undefined || row.loginCooldownAccountId) {
+        await ctx.db.patch(row._id, {
+          purpose: undefined, loginClaim: undefined,
+          loginCooldownUntil: undefined, loginCooldownAccountId: undefined,
+        })
+      }
+    }
+    const progress = { name, cursor: batch.continueCursor, done: batch.isDone }
+    if (state) await ctx.db.patch(state._id, progress)
+    else await ctx.db.insert('runtimeMigrations', progress)
+    if (!batch.isDone) await ctx.scheduler.runAfter(0, internal.igAccounts.migrateLoginFields, { table })
+  },
+})
 
 export const pageInternal = internalQuery({
   args: {
@@ -88,30 +117,6 @@ export const byProfileInternal = internalQuery({
     const account = await ctx.db.query('igAccounts')
       .withIndex('by_profile', q => q.eq('profileId', profileId)).first()
     return account ? withConnectionStatus(ctx, account) : null
-  },
-})
-
-export const loginWork = query({
-  args: { bridgeToken: v.string() },
-  handler: async (ctx, { bridgeToken }) => {
-    requireServerBridgeAuth(bridgeToken)
-    const rows = await ctx.db
-      .query('igAccounts')
-      .withIndex('by_status_browser_login', (q) =>
-        q.eq('status', 'assigned').eq('browserLoggedInAt', undefined),
-      )
-      .take(100)
-    const work = await Promise.all(
-      rows
-        .filter((row) => row.profileId)
-        .map(async (row) => {
-          const profile = await ctx.db.get(row.profileId!)
-          return profile && !profile.paused && profile.status !== 'deleting' && !profile.pendingRenameFrom
-            ? { profileId: row.profileId!, retryAfter: row.retryAfter ?? 0 }
-            : null
-        }),
-    )
-    return work.filter((row) => row !== null)
   },
 })
 
@@ -206,123 +211,9 @@ export const assignInternal = internalMutation({
       status: 'assigned',
       profileId,
       error: undefined,
-      retryAfter: undefined,
       browserLoggedInAt: undefined,
     })
     await ctx.db.patch(profileId, { igAccountId: id })
-  },
-})
-
-const minLoginProxyCooldown = 3 * 24 * 60 * 60_000
-const maxLoginProxyCooldown = 5 * 24 * 60 * 60_000
-const loginClaimMs = 15 * 60_000
-
-export const claimLoginProxyInternal = internalMutation({
-  args: {
-    id: v.id('igAccounts'),
-    loginProxyId: v.id('proxies'),
-    proxy: v.string(),
-    token: v.string(),
-  },
-  handler: async (ctx, { id, loginProxyId, proxy: expectedProxy, token }) => {
-    if (!/^[0-9a-f-]{36}$/i.test(token)) throw new DomainError('VALIDATION', 'Invalid login claim')
-    const account = await ctx.db.get(id)
-    const proxy = await ctx.db.get(loginProxyId)
-    if (
-      !account ||
-      account.status !== 'assigned' ||
-      proxy?.purpose !== 'login' ||
-      proxy.proxy !== expectedProxy
-    )
-      return false
-    const now = Date.now()
-    if ((proxy.loginCooldownUntil ?? 0) > now || (proxy.loginClaim?.expiresAt ?? 0) > now)
-      return false
-    await ctx.db.patch(loginProxyId, {
-      loginClaim: { accountId: id, token, expiresAt: now + loginClaimMs },
-    })
-    return true
-  },
-})
-
-export const releaseLoginProxyInternal = internalMutation({
-  args: { id: v.id('igAccounts'), loginProxyId: v.id('proxies'), token: v.string() },
-  handler: async (ctx, { id, loginProxyId, token }) => {
-    const proxy = await ctx.db.get(loginProxyId)
-    if (proxy?.loginClaim?.accountId === id && proxy.loginClaim.token === token)
-      await ctx.db.patch(loginProxyId, { loginClaim: undefined })
-  },
-})
-
-async function finishLoginProxyClaim(
-  ctx: MutationCtx,
-  accountId: Id<'igAccounts'>,
-  proxyId: Id<'proxies'>,
-  token: string,
-  cooldownMs: number,
-): Promise<boolean> {
-  if (
-    !Number.isSafeInteger(cooldownMs) ||
-    cooldownMs < minLoginProxyCooldown ||
-    cooldownMs > maxLoginProxyCooldown
-  )
-    throw new DomainError('VALIDATION', 'Login proxy cooldown must be 3–5 days')
-  const proxy = await ctx.db.get(proxyId)
-  if (proxy?.purpose !== 'login') return false
-  const now = Date.now()
-  if (
-    proxy.loginCooldownUntil &&
-    proxy.loginCooldownUntil > now &&
-    proxy.loginCooldownAccountId === accountId
-  )
-    return true
-  if (proxy.loginClaim?.accountId !== accountId || proxy.loginClaim.token !== token) return false
-  await ctx.db.patch(proxyId, {
-    loginCooldownUntil: now + cooldownMs,
-    loginCooldownAccountId: accountId,
-    loginClaim: undefined,
-  })
-  return true
-}
-
-export const recordBrowserLoginInternal = internalMutation({
-  args: {
-    id: v.id('igAccounts'),
-    browserLoggedInAt: v.number(),
-    loginProxyId: v.id('proxies'),
-    claimToken: v.string(),
-    cooldownMs: v.number(),
-  },
-  handler: async (ctx, { id, browserLoggedInAt, loginProxyId, claimToken, cooldownMs }) => {
-    const account = await ctx.db.get(id)
-    const profile = account?.profileId ? await ctx.db.get(account.profileId) : null
-    if (
-      !account ||
-      !['assigned', 'connected'].includes(account.status) ||
-      !profile ||
-      profile.status === 'deleting'
-    )
-      throw new DomainError('CONFLICT', 'Credential is not assigned to an active profile')
-    if (!Number.isSafeInteger(browserLoggedInAt) || browserLoggedInAt < 1)
-      throw new DomainError('VALIDATION', 'Invalid browser login time')
-    if (account.browserLoggedInAt && profile.igLoggedIn) return { cooldownRecorded: true }
-    const cooldownRecorded = await finishLoginProxyClaim(
-      ctx,
-      id,
-      loginProxyId,
-      claimToken,
-      cooldownMs,
-    )
-    await ctx.db.patch(id, {
-      status: 'connected',
-      browserLoggedInAt,
-      error: undefined,
-      retryAfter: undefined,
-    })
-    if (!profile.igLoggedIn) {
-      await patchProfile(ctx, profile._id, { igLoggedIn: true })
-    }
-    return { cooldownRecorded }
   },
 })
 
@@ -331,14 +222,8 @@ export const setStateInternal = internalMutation({
     id: v.id('igAccounts'),
     status,
     error: v.optional(v.string()),
-    retryAfter: v.optional(v.number()),
   },
-  handler: async (ctx, { id, status, error, retryAfter }) => {
-    if (retryAfter !== undefined) {
-      if (retryAfter < 0 || !Number.isSafeInteger(Math.ceil(retryAfter)))
-        throw new DomainError('VALIDATION', 'Invalid login retry time')
-      retryAfter = Math.ceil(retryAfter)
-    }
+  handler: async (ctx, { id, status, error }) => {
     const account = await ctx.db.get(id)
     if (!account) throw new DomainError('NOT_FOUND', 'Credential not found')
     if (status === 'available')
@@ -348,8 +233,8 @@ export const setStateInternal = internalMutation({
       )
     if ((status === 'assigned' || status === 'connected') && !account.profileId)
       throw new DomainError('CONFLICT', 'Credential has no profile')
-    if (account.status !== status || account.error !== error || account.retryAfter !== retryAfter)
-      await ctx.db.patch(id, { status, error, retryAfter })
+    if (account.status !== status || account.error !== error)
+      await ctx.db.patch(id, { status, error })
   },
 })
 

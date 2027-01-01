@@ -179,7 +179,6 @@ export default defineSchema({
   })
     .index('by_name', ['name'])
     .index('by_proxy', ['proxy'])
-    .index('by_purpose', ['purpose'])
     .index('by_created', ['createdAt']),
 
   igAccounts: defineTable({
@@ -200,7 +199,6 @@ export default defineSchema({
     .index('by_created', ['createdAt'])
     .index('by_username_hash', ['usernameHash'])
     .index('by_status', ['status'])
-    .index('by_status_browser_login', ['status', 'browserLoggedInAt', 'retryAfter'])
     .index('by_profile', ['profileId']),
 
   modelSetupStates: defineTable({

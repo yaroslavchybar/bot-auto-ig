@@ -66,7 +66,8 @@ export function BatchCreateForm({
     <div className="flex flex-col">
       <div className="grid gap-5 pb-2">
         <p className="text-sm text-subtle-copy">
-          Create profiles from unused IG credentials and saved proxies. Login starts after creation.
+          Each profile gets an unused Instagram account and a saved proxy. Sign in manually,
+          then mark the profile as logged in.
         </p>
         <div className="grid gap-1.5">
           <Label

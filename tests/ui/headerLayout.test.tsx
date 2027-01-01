@@ -44,9 +44,7 @@ test.each([
     </ProtectedLayoutShell>,
   )
   expect(view.container.querySelector(`#${id}`)).not.toBeNull()
-  if (page === 'scraper' || page === 'proxies') {
-    expect(view.container.querySelector('nav[aria-label$="sections"]')?.textContent).toContain(
-      page === 'scraper' ? 'Sources' : 'Blacklist',
-    )
-  }
+  const sections = view.container.querySelector('nav[aria-label$="sections"]')
+  if (page === 'scraper') expect(sections?.textContent).toContain('Sources')
+  if (page === 'proxies') expect(sections).toBeNull()
 })

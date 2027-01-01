@@ -1,4 +1,4 @@
-import logger, { addLogContext, redactCookieLogValues } from '../shared/logger.js'
+import logger, { addLogContext, redactCookieLogValues, redactLogValues } from '../shared/logger.js'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -87,7 +87,6 @@ type SessionOptions = {
   signal?: AbortSignal
   headless?: boolean
   display?: string
-  proxyOverride?: string
   inspect?: boolean
 }
 
@@ -142,10 +141,7 @@ async function browserOptions(profile: DbProfileRow, profileDir: string, options
   const platform = cloakPlatform(profile.fingerprintOs)
   const { seed } = cloakSeed(profileDir, platform, profile.fingerprintSeed)
   if (profile.fingerprintSeed !== seed) await persistSeed(profile, seed)
-  const proxy = parseProxy(
-    options.proxyOverride ?? profile.proxy,
-    options.proxyOverride ? undefined : profile.proxyType,
-  )
+  const proxy = parseProxy(profile.proxy, profile.proxyType)
   return {
     userDataDir: profileDir,
     headless: options.headless ?? false,
@@ -233,6 +229,7 @@ export async function openBrowserSession(
   try {
     profile = (await profilesGetByName(profileName)) ?? undefined
     if (!profile) throw new Error(`Profile not found: ${profileName}`)
+    if (profile.proxy) redactLogValues(profile.proxy)
     redactCookieLogValues(...storedCookies(profile)
       .filter(cookie => typeof cookie?.value === 'string' && /session|csrf|auth|token/i.test(cookie.name))
       .map(cookie => cookie.value))

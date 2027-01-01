@@ -111,7 +111,7 @@ test('model batch creation assigns distinct proxy slots and is atomic when capac
   const t = createConvexTest()
   const model = await seedModel(t, 'Model A')
   await t.run(ctx => ctx.db.insert('proxies', { name: 'Malformed', proxy: 'http://bad/path',
-    proxyType: 'http', purpose: 'work', createdAt: 1 }))
+    proxyType: 'http', createdAt: 1 }))
   await t.mutation(api.proxies.create, { name: 'P1', proxy: '1.2.3.4:8080:user:pass', proxyType: 'http' })
   await t.mutation(internal.igAccounts.importEncryptedInternal, { rows:
     ['one', 'two', 'three', 'four'].map((_, index) => ({
@@ -135,18 +135,19 @@ test('model batch creation assigns distinct proxy slots and is atomic when capac
   expect((await t.query(internal.igAccounts.availableInternal, { count: 4 })).page).toHaveLength(1)
 })
 
-test('model batch creation ignores login proxies', async () => {
+test('model batch creation can use a previously login-only proxy', async () => {
   const t = createConvexTest()
   const model = await seedModel(t, 'Model B')
-  await t.mutation(api.proxies.create, { name: 'Login only', proxy: 'login:8080',
-    proxyType: 'http', purpose: 'login', country: 'us' })
+  await t.run(ctx => ctx.db.insert('proxies', { name: 'Imported', proxy: 'http://example.test:8080', proxyType: 'http', purpose: 'login', country: 'us', createdAt: 1 }))
   await t.mutation(internal.igAccounts.importEncryptedInternal, { rows: [
     { usernameHash: 'f'.repeat(64), ciphertext: 'v1.encrypted' },
   ] })
   const [account] = (await t.query(internal.igAccounts.availableInternal, { count: 1 })).page
-  await expect(t.mutation(internal.profiles.mutations.createForModelInternal, {
+  const [assigned] = await t.mutation(internal.profiles.mutations.createForModelInternal, {
     modelId: model!._id, accounts: [{ id: account._id, username: 'model_account' }],
-  })).rejects.toThrow(/capacity/)
+  })
+  const profile = await t.run(ctx => ctx.db.get(assigned.profileId))
+  expect(profile?.proxy).toBe('http://example.test:8080')
 })
 
 test('migration preserves existing jars and session ownership and never restores cleared cookies', async () => {

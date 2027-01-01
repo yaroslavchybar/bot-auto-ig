@@ -101,6 +101,8 @@ jobs:
       - run: |
           bunx convex deploy --check-build-environment disable
           bunx convex run profiles/mutations:migrateRuntime '{}'
+          bunx convex run igAccounts:migrateLoginFields '{"table":"proxies"}'
+          bunx convex run igAccounts:migrateLoginFields '{"table":"igAccounts"}'
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
 

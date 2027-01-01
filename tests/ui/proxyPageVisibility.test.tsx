@@ -47,7 +47,7 @@ test('proxy pages query only while visible', async () => {
 })
 
 test('proxy dialogs keep their selection when the live table page changes', async () => {
-  const proxy = { _id: 'proxy', name: 'Selected', proxy: 'http://example.test:8080', proxyType: 'http', purpose: 'work', maxProfiles: 3, usage: 0 }
+  const proxy = { _id: 'proxy', name: 'Selected', proxy: 'http://example.test:8080', proxyType: 'http', maxProfiles: 3, usage: 0 }
   vi.mocked(useQuery).mockReturnValue({ page: [proxy], isDone: true, continueCursor: '' } as never)
   let state!: ReturnType<typeof useProxiesPage>
   function DialogProbe() {

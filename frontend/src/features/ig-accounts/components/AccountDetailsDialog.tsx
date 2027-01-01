@@ -151,16 +151,17 @@ function WarmupStages({
   if (!credential.profileId) {
     return (
       <p className="py-4 text-center text-sm text-subtle-copy">
-        Not assigned to a profile yet — warmup starts after assignment and the first browser login.
+        Assign this account to a profile and sign in manually to start warmup.
       </p>
     )
   }
+  const loggedIn = credential.status === 'connected'
   if (!progress) {
     return (
       <p className="py-4 text-center text-sm text-subtle-copy">
-        {credential.browserLoggedInAt
+        {loggedIn
           ? 'Warmup has not started for this profile yet.'
-          : 'Warmup starts after the first browser login.'}
+          : 'Sign in manually and mark the profile as logged in to start warmup.'}
       </p>
     )
   }
@@ -184,12 +185,12 @@ function WarmupStages({
             timeZone: 'Europe/Kyiv',
           })
         : undefined,
-      state: credential.browserLoggedInAt ? 'done' : 'current',
+      state: loggedIn ? 'done' : 'current',
     },
     {
       id: 'feed',
       label: 'Feed warmup (days 1–2)',
-      state: day >= 3 ? 'done' : credential.browserLoggedInAt ? 'current' : 'waiting',
+      state: day >= 3 ? 'done' : loggedIn ? 'current' : 'waiting',
     },
     {
       id: 'username',
