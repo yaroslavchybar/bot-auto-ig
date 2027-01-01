@@ -590,9 +590,7 @@ impl Processes {
             }
             if !matches!(
                 kind.as_str(),
-                "worker_waiting"
-                    | "display_allocated"
-                    | "display_released"
+                "worker_waiting" | "display_allocated" | "display_released"
             ) {
                 let _ = self.api.events.send(data);
             }
