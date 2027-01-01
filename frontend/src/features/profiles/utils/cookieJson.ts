@@ -149,9 +149,8 @@ export function normalizeCookiesJsonForForm(raw: string): {
     let parsed: unknown
     try {
       parsed = JSON.parse(trimmed)
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      return { error: `Cookies JSON must be valid JSON: ${message}` }
+    } catch {
+      return { error: 'Check the JSON format of your cookies.' }
     }
     try {
       list = extractCookieList(parsed)

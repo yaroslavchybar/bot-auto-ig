@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom'
 import { useState } from 'react'
 import { TableCard } from '@/components/shared/TablePagination'
 import { useHeaderToolbarSlot } from '@/components/layout/useHeaderSlot'
-import { Plus, Search } from 'lucide-react'
+import { Plus, Search, UserRoundPen } from 'lucide-react'
 import { ConfirmDeleteDialog } from '@/components/shared/ConfirmDeleteDialog'
 import { ProfileForm } from './components/ProfileForm'
 import { BatchCreateForm } from './components/BatchCreateForm'
@@ -145,9 +145,15 @@ function ProfileFormDialogs({
           if (!open) onCloseEdit()
         }}
       >
-        <DialogContent className="flex max-h-[90vh] flex-col border-line bg-panel text-ink sm:max-w-[560px]">
-          <DialogHeader className="shrink-0">
-            <DialogTitle className="page-title-gradient">Edit Profile</DialogTitle>
+        <DialogContent
+          aria-describedby={undefined}
+          className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[520px] flex-col gap-0 overflow-hidden rounded-2xl p-0"
+        >
+          <DialogHeader className="shrink-0 px-5 pt-4 pr-12">
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <UserRoundPen className="size-4 text-muted-copy" />
+              Edit profile
+            </DialogTitle>
           </DialogHeader>
           {editProfile && (
             <ProfileForm

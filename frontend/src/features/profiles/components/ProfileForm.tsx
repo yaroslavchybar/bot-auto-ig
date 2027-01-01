@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { Check, ChevronDown, Globe, ListFilter, Shield } from 'lucide-react'
 import { useProxyPage } from '../../proxies/hooks/useProxyPage'
 import { proxyUsageKey } from '../../proxies/utils/proxyUsage'
 import { useCursorPage, useDebouncedSearch } from '@/hooks/use-cursor-page'
@@ -15,14 +16,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Separator } from '@/components/ui/separator'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { Textarea } from '@/components/ui/textarea'
-import { Fingerprint, Globe, Shield } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { normalizeCookiesJsonForForm } from '../utils/cookieJson'
 import { normalizeProxy } from '../../../../../server/shared/proxy'
-import { stripScheme } from '../../proxies/utils/maskProxy'
+import { maskProxyForDisplay, stripScheme } from '../../proxies/utils/maskProxy'
 import { formatProxyForInput } from '../../proxies/utils/formatProxyForInput'
 
 interface ProfileFormProps {
@@ -30,85 +28,74 @@ interface ProfileFormProps {
   saving: boolean
   onSave: (data: ProfileEditValues) => void
   onCancel: () => void
-  className?: string
 }
 
-interface FieldProps {
-  draft: ProfileEditValues
+function SavedProxyPicker({
+  saving,
+  currentKey,
+  onSelect,
+}: {
   saving: boolean
-  setDraft: React.Dispatch<React.SetStateAction<ProfileEditValues>>
-  setLocalError: (error: string | null) => void
-}
+  currentKey: string | null
+  onSelect: (proxy: string, protocol: string) => void
+}) {
+  const [searchQuery, setSearchQuery] = useState('')
+  const search = useDebouncedSearch(searchQuery)
+  const position = useCursorPage(search)
+  const data = useProxyPage({ search, cursor: position.cursor, pageSize: DEFAULT_PAGE_SIZE })
 
-function ProfileNameField({ draft, saving, setDraft, setLocalError }: FieldProps) {
   return (
-    <div className="grid gap-1.5">
-      <Label
-        htmlFor="name"
-        className="text-xs font-semibold tracking-wider text-muted-copy uppercase"
-      >
-        Profile Name
-      </Label>
+    <div id="saved-proxies" className="overflow-hidden rounded-lg border border-line">
       <Input
-        id="name"
-        value={String(draft.name ?? '')}
-        onChange={(e) => {
-          setDraft((prev) => ({ ...prev, name: e.target.value }))
-          setLocalError(null)
-        }}
+        type="search"
+        value={searchQuery}
+        onChange={(event) => setSearchQuery(event.target.value)}
+        placeholder="Search saved proxies"
+        aria-label="Search saved proxies"
         disabled={saving}
-        placeholder="e.g. Work Account 1"
-        className="h-9 brand-focus border-line bg-field font-medium text-ink"
+        className="rounded-none border-0 border-b focus-visible:ring-inset"
       />
-    </div>
-  )
-}
-
-function CookiesField({ draft, saving, setDraft, setLocalError }: FieldProps) {
-  return (
-    <div className="grid gap-4">
-      <div className="flex items-center justify-between">
-        <Label className="flex items-center gap-2 text-sm font-medium text-copy">
-          <Shield className="h-4 w-4" /> Browser Cookies
-        </Label>
-      </div>
-      <div className="space-y-3 rounded-md border border-line-soft bg-panel-subtle p-4">
-        <div className="grid gap-1.5">
-          <Label htmlFor="cookiesJson" className="text-xs text-muted-copy">
-            Cookies JSON
-          </Label>
-          <Textarea
-            id="cookiesJson"
-            value={String(draft.cookiesJson ?? '')}
-            onChange={(e) => {
-              setDraft((prev) => ({
-                ...prev,
-                cookiesJson: e.target.value,
-              }))
-              setLocalError(null)
-            }}
-            onBlur={() => {
-              const result = normalizeCookiesJsonForForm(String(draft.cookiesJson ?? ''))
-              if (result.error) {
-                setLocalError(result.error)
-                return
-              }
-              setLocalError(null)
-              setDraft((prev) => ({
-                ...prev,
-                cookiesJson: result.normalized || undefined,
-              }))
-            }}
-            disabled={saving}
-            placeholder="Paste cookies as JSON, Netscape cookies.txt, or name=value pairs"
-            className="min-h-[180px] resize-y brand-focus border-line bg-field font-mono text-xs text-ink"
-          />
-          <p className="ml-1 text-[10px] text-subtle-copy">
-            Accepted: Playwright/AdsPower JSON arrays, Netscape cookies.txt, and document.cookie
-            strings. Cookies without a domain default to .instagram.com.
+      <div className="max-h-36 overflow-y-auto p-1">
+        {!data?.page.length && (
+          <p className="px-2 py-3 text-center text-xs text-muted-copy">
+            {!data ? 'Loading…' : search ? 'No matching proxies' : 'No saved proxies'}
           </p>
-        </div>
+        )}
+        {data?.page.map((p) => {
+          const limit = p.maxProfiles ?? 3
+          const used = p.usage.count
+          const selected = currentKey !== null && currentKey === proxyUsageKey(p.proxy, p.proxyType)
+          const full = used >= limit && !selected
+          return (
+            <button
+              type="button"
+              key={p._id}
+              disabled={saving || full}
+              onClick={() => onSelect(p.proxy, p.proxyType)}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs hover:bg-panel-hover focus-visible:bg-panel-hover disabled:opacity-50"
+            >
+              <span className="truncate font-medium text-ink">{p.name}</span>
+              {selected && (
+                <Check aria-label="Selected" className="size-3.5 shrink-0 text-status-success" />
+              )}
+              <span className="ml-auto shrink-0 text-muted-copy tabular-nums">
+                {p.proxyType.toUpperCase()} · {used}/{limit}
+                {full && ' · Full'}
+              </span>
+            </button>
+          )
+        })}
       </div>
+      {(position.hasPrevious || (data && !data.isDone)) && (
+        <TablePagination
+          {...position}
+          loading={data === undefined || saving}
+          hasNext={Boolean(data && !data.isDone)}
+          next={() => {
+            if (data && !data.isDone) position.next(data.continueCursor)
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -116,393 +103,311 @@ function CookiesField({ draft, saving, setDraft, setLocalError }: FieldProps) {
 function ProxyFields({
   draft,
   saving,
-  setDraft,
-  connection,
-  setConnection,
-}: FieldProps & {
-  connection: 'direct' | 'proxy'
-  setConnection: (v: 'direct' | 'proxy') => void
+  update,
+}: {
+  draft: ProfileEditValues
+  saving: boolean
+  update: (fields: Partial<ProfileEditValues>) => void
 }) {
+  const [editingAddress, setEditingAddress] = useState(false)
+  const [showSaved, setShowSaved] = useState(false)
+  const selectProxy = (proxy: string, proxyType: string) => {
+    update({ proxy: formatProxyForInput(proxy, proxyType), proxyType })
+    setShowSaved(false)
+  }
+
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-2">
       <div className="flex items-center justify-between">
-        <Label className="flex items-center gap-2 text-sm font-medium text-copy">
-          <Globe className="h-4 w-4" /> Network Connection
+        <Label htmlFor="proxy" className="text-xs text-muted-copy">
+          Proxy address
         </Label>
+        <button
+          type="button"
+          className="flex items-center gap-1.5 rounded py-1 text-xs font-medium text-copy hover:text-ink"
+          aria-expanded={showSaved}
+          aria-controls={showSaved ? 'saved-proxies' : undefined}
+          onClick={() => setShowSaved(!showSaved)}
+          disabled={saving}
+        >
+          <ListFilter className="size-3.5" />
+          {showSaved ? 'Hide saved proxies' : 'Saved proxies'}
+        </button>
+      </div>
+      {showSaved && (
+        <SavedProxyPicker
+          saving={saving}
+          currentKey={proxyUsageKey(draft.proxy, draft.proxyType)}
+          onSelect={selectProxy}
+        />
+      )}
+      <div className="flex min-w-0">
         <Select
-          value={connection}
-          onValueChange={(value) => setConnection(value as 'direct' | 'proxy')}
+          value={draft.proxyType || 'http'}
+          onValueChange={(proxyType) =>
+            update({ proxyType, proxy: stripScheme(draft.proxy ?? '') })
+          }
           disabled={saving}
         >
           <SelectTrigger
-            id="connection"
-            className="h-8 w-[180px] brand-focus border-line bg-field text-xs text-ink"
+            aria-label="Proxy protocol"
+            className="w-24 shrink-0 rounded-r-none border-r-0 bg-panel-muted"
           >
-            <SelectValue placeholder="Select connection" />
+            <SelectValue />
           </SelectTrigger>
           <SelectContent className="panel-dropdown">
-            <SelectItem
-              value="direct"
-              className="cursor-pointer focus:bg-panel-hover focus:text-ink"
-            >
-              Direct Connection
-            </SelectItem>
-            <SelectItem
-              value="proxy"
-              className="cursor-pointer focus:bg-panel-hover focus:text-ink"
-            >
-              Proxy
-            </SelectItem>
+            <SelectItem value="http">HTTP</SelectItem>
+            <SelectItem value="https">HTTPS</SelectItem>
+            <SelectItem value="socks5">SOCKS5</SelectItem>
           </SelectContent>
         </Select>
-      </div>
-
-      {connection === 'proxy' && (
-        <>
-          <SavedProxyPicker
-            saving={saving}
-            setDraft={setDraft}
-            currentProxy={draft.proxy}
-            currentProxyType={draft.proxyType}
-          />
-          <ProxyInputRow draft={draft} saving={saving} setDraft={setDraft} />
-        </>
-      )}
-    </div>
-  )
-}
-
-function SavedProxyPicker({
-  saving,
-  setDraft,
-  currentProxy,
-  currentProxyType,
-}: {
-  saving: boolean
-  setDraft: React.Dispatch<React.SetStateAction<ProfileEditValues>>
-  currentProxy?: string
-  currentProxyType?: string
-}) {
-  const [searchQuery, setSearchQuery] = useState('')
-  const search = useDebouncedSearch(searchQuery)
-  const position = useCursorPage(search)
-  const data = useProxyPage({
-    search,
-    cursor: position.cursor,
-    pageSize: DEFAULT_PAGE_SIZE,
-  })
-  const saved = data?.page ?? []
-  const currentKey = proxyUsageKey(currentProxy, currentProxyType)
-  const selectedId = saved.find(
-    (p) => currentKey !== null && proxyUsageKey(p.proxy, p.proxyType) === currentKey,
-  )
-
-  return (
-    <div className="grid gap-1.5">
-      <Label className="text-xs text-muted-copy">Saved proxy</Label>
-      <Input
-        value={searchQuery}
-        onChange={(event) => setSearchQuery(event.target.value)}
-        placeholder="Search saved proxies..."
-        aria-label="Search saved proxies"
-      />
-      <Select
-        disabled={saving}
-        value={currentKey ?? ''}
-        onValueChange={(key) => {
-          const found = saved.find((p) => proxyUsageKey(p.proxy, p.proxyType) === key)
-          if (!found) return
-          setDraft((prev) => ({
-            ...prev,
-            proxy: formatProxyForInput(found.proxy, found.proxyType),
-            proxyType: found.proxyType,
-          }))
-        }}
-      >
-        <SelectTrigger className="h-9 brand-focus border-line bg-field text-ink">
-          <SelectValue placeholder="Choose a saved proxy...">
-            {selectedId?.name ?? (currentKey ? 'Current proxy' : undefined)}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent className="panel-dropdown">
-          {saved.map((p) => {
-            const limit = typeof p.maxProfiles === 'number' ? p.maxProfiles : 3
-            const used = p.usage.count
-            const isCurrent =
-              currentKey !== null && currentKey === proxyUsageKey(p.proxy, p.proxyType)
-            const full = used >= limit && !isCurrent
-            return (
-              <SelectItem
-                key={p._id}
-                value={proxyUsageKey(p.proxy, p.proxyType)!}
-                disabled={full}
-                className="cursor-pointer focus:bg-panel-hover focus:text-ink"
-              >
-                {p.name} ({p.proxyType}) · {used}/{limit}
-                {full ? ' · full' : ''}
-              </SelectItem>
-            )
-          })}
-        </SelectContent>
-      </Select>
-      <TablePagination
-        {...position}
-        loading={data === undefined}
-        hasNext={Boolean(data && !data.isDone)}
-        next={() => {
-          if (data && !data.isDone) position.next(data.continueCursor)
-        }}
-      />
-    </div>
-  )
-}
-
-function ProxyInputRow({
-  draft,
-  saving,
-  setDraft,
-}: {
-  draft: ProfileEditValues
-  saving: boolean
-  setDraft: React.Dispatch<React.SetStateAction<ProfileEditValues>>
-}) {
-  return (
-    <div>
-      <div className="flex rounded-md shadow-xs">
-        <div className="relative">
-          <Select
-            value={String(draft.proxyType ?? 'http')}
-            onValueChange={(value) =>
-              setDraft((prev) => ({
-                ...prev,
-                proxyType: value,
-                proxy: stripScheme(prev.proxy ?? ''),
-              }))
-            }
-            disabled={saving}
-          >
-            <SelectTrigger
-              id="proxyType"
-              className="h-9 w-[100px] rounded-r-none border-r-0 border-line bg-panel-muted text-ink focus:ring-0 focus:ring-offset-0"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className="panel-dropdown">
-              <SelectItem
-                value="http"
-                className="cursor-pointer focus:bg-panel-hover focus:text-ink"
-              >
-                HTTP
-              </SelectItem>
-              <SelectItem
-                value="socks5"
-                className="cursor-pointer focus:bg-panel-hover focus:text-ink"
-              >
-                SOCKS5
-              </SelectItem>
-              <SelectItem value="https">HTTPS</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="relative flex-1">
-          <Input
-            id="proxy"
-            value={String(draft.proxy ?? '')}
-            onChange={(e) => setDraft((prev) => ({ ...prev, proxy: e.target.value }))}
-            disabled={saving}
-            placeholder="host:port:user:pass"
-            onBlur={() => {
-              try {
-                const normalized = normalizeProxy(draft.proxy, draft.proxyType)
-                setDraft((prev) => ({
-                  ...prev,
-                  proxy: formatProxyForInput(normalized.proxy, normalized.proxyType),
-                  proxyType: normalized.proxyType || prev.proxyType,
-                }))
-              } catch {}
-            }}
-            className="h-9 rounded-l-none brand-focus border-line bg-field font-mono text-sm text-ink focus-visible:ring-1 focus-visible:ring-offset-0"
-          />
-        </div>
-      </div>
-      <p className="mt-1.5 ml-1 text-[10px] text-subtle-copy">
-        Format: <span className="font-mono">host:port:user:pass</span> or{' '}
-        <span className="font-mono">host:port</span>
-      </p>
-    </div>
-  )
-}
-
-function OsSelector({
-  value,
-  saving,
-  onChange,
-}: {
-  value: string
-  saving: boolean
-  onChange: (v: string) => void
-}) {
-  return (
-    <div className="grid flex-1 gap-1.5">
-      <Label className="text-xs text-muted-copy">Operating System</Label>
-      <Select value={value} onValueChange={onChange} disabled={saving}>
-        <SelectTrigger className="h-9 brand-focus border-line bg-field text-ink">
-          <SelectValue placeholder="OS" />
-        </SelectTrigger>
-        <SelectContent className="panel-dropdown">
-          <SelectItem
-            value="windows"
-            className="cursor-pointer focus:bg-panel-hover focus:text-ink"
-          >
-            Windows
-          </SelectItem>
-          <SelectItem value="macos" className="cursor-pointer focus:bg-panel-hover focus:text-ink">
-            macOS
-          </SelectItem>
-          <SelectItem value="linux" className="cursor-pointer focus:bg-panel-hover focus:text-ink">
-            Linux
-          </SelectItem>
-        </SelectContent>
-      </Select>
-    </div>
-  )
-}
-
-function FingerprintFields({
-  draft,
-  saving,
-  setDraft,
-}: {
-  draft: ProfileEditValues
-  saving: boolean
-  setDraft: React.Dispatch<React.SetStateAction<ProfileEditValues>>
-}) {
-  return (
-    <div className="grid gap-4">
-      <div className="flex items-center justify-between">
-        <Label className="flex items-center gap-2 text-sm font-medium text-copy">
-          <Fingerprint className="h-4 w-4" /> Browser Fingerprint
-        </Label>
-      </div>
-      <div className="space-y-4 rounded-md border border-line-soft bg-panel-subtle p-4">
-        <OsSelector
-          value={draft.fingerprintOs || 'windows'}
-          saving={saving}
-          onChange={(value) => setDraft((prev) => ({ ...prev, fingerprintOs: value }))}
+        <Input
+          id="proxy"
+          value={editingAddress ? (draft.proxy ?? '') : maskProxyForDisplay(draft.proxy ?? '')}
+          onFocus={() => setEditingAddress(true)}
+          onChange={(e) => update({ proxy: e.target.value })}
+          disabled={saving}
+          placeholder="host:port:user:pass"
+          autoComplete="off"
+          spellCheck={false}
+          onBlur={() => {
+            setEditingAddress(false)
+            try {
+              const { proxy, proxyType } = normalizeProxy(draft.proxy, draft.proxyType)
+              if (proxy) update({ proxy: formatProxyForInput(proxy, proxyType), proxyType })
+            } catch {}
+          }}
+          className="min-w-0 rounded-l-none font-mono text-xs md:text-xs"
         />
       </div>
     </div>
   )
 }
 
-function FormActions({
-  localError,
+function CookiesField({
+  value,
+  initialValue,
   saving,
-  onSave,
-  onCancel,
+  onChange,
+  invalid,
+  open,
+  onToggle,
 }: {
-  localError: string | null
+  value: string
+  initialValue: string
   saving: boolean
-  onSave: () => void
-  onCancel: () => void
+  onChange: (value: string) => void
+  invalid: boolean
+  open: boolean
+  onToggle: () => void
 }) {
+  const changed = value !== initialValue
+  const empty = /^\s*(?:\[\s*\])?\s*$/.test(value)
+  const status = changed ? (empty ? 'Will clear' : 'Edited') : value ? 'Saved' : 'Empty'
+
   return (
-    <div className="mt-4 shrink-0 border-t border-line pt-4">
-      {localError && (
-        <div className="mb-4 rounded-md border border-status-danger-border bg-status-danger-soft p-3 text-sm font-medium text-status-danger">
-          {localError}
+    <div className="border-t border-line-soft">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? 'cookie-editor' : undefined}
+        onClick={onToggle}
+        className="group flex w-full items-center gap-2 rounded-md py-4 text-sm font-medium text-ink"
+      >
+        <Shield className="size-4 text-muted-copy" />
+        Browser cookies
+        <span
+          className={cn(
+            'ml-auto rounded-md bg-panel-muted px-2 py-0.5 text-xs font-normal text-muted-copy',
+            changed && 'bg-status-warning-soft text-status-warning',
+            !changed && value && 'bg-status-success-soft text-status-success',
+          )}
+        >
+          {status}
+        </span>
+        <ChevronDown
+          className={cn('size-4 text-muted-copy group-hover:text-ink', open && 'rotate-180')}
+        />
+      </button>
+      {open && (
+        <div id="cookie-editor" className="grid gap-2 pb-4">
+          <Textarea
+            aria-label="Browser cookies"
+            aria-invalid={invalid}
+            autoComplete="off"
+            spellCheck={false}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            disabled={saving}
+            placeholder="Paste cookies here"
+            className="h-40 resize-y rounded-lg font-mono text-xs leading-5 md:text-xs"
+          />
+          <div className="flex items-center justify-between gap-2 text-xs text-muted-copy">
+            <span>JSON, Netscape cookies.txt or name=value pairs</span>
+            {changed && (
+              <button
+                type="button"
+                className="font-medium text-copy hover:text-ink"
+                disabled={saving}
+                onClick={() => onChange(initialValue)}
+              >
+                Reset
+              </button>
+            )}
+          </div>
         </div>
       )}
-
-      <div className="flex justify-end gap-3">
-        <Button variant="ghost" onClick={onCancel} disabled={saving}>
-          Cancel
-        </Button>
-        <Button onClick={onSave} disabled={saving} className="brand-button font-medium">
-          {saving ? 'Saving...' : 'Save Profile'}
-        </Button>
-      </div>
     </div>
   )
 }
 
-export function ProfileForm({
-  initialData,
-  saving,
-  onSave,
-  onCancel,
-  className,
-}: ProfileFormProps) {
+export function ProfileForm({ initialData, saving, onSave, onCancel }: ProfileFormProps) {
+  const initialCookies = useMemo(() => {
+    const raw = initialData.cookiesJson ?? ''
+    return normalizeCookiesJsonForForm(raw).normalized ?? raw
+  }, [initialData.cookiesJson])
   const [draft, setDraft] = useState<ProfileEditValues>(() => ({
     name: initialData.name,
-    proxyType: initialData.proxyType ?? 'http',
-    fingerprintOs: initialData.fingerprintOs ?? 'windows',
-    cookiesJson: initialData.cookiesJson,
+    proxyType: initialData.proxyType || 'http',
+    fingerprintOs: initialData.fingerprintOs || 'windows',
+    cookiesJson: initialCookies,
     proxy: formatProxyForInput(initialData.proxy, initialData.proxyType),
   }))
+  const [cookiesOpen, setCookiesOpen] = useState(false)
+  const [proxyEnabled, setProxyEnabled] = useState(Boolean(initialData.proxy))
+  const [error, setError] = useState<{
+    field: 'name' | 'proxy' | 'cookiesJson'
+    message: string
+  } | null>(null)
 
-  const [connection, setConnection] = useState<'direct' | 'proxy'>(
-    initialData?.proxy ? 'proxy' : 'direct',
-  )
-  const [localError, setLocalError] = useState<string | null>(null)
-
-  const handleSave = () => {
-    const name = String(draft.name ?? '').trim()
-    if (!name) {
-      setLocalError('Name is required')
-      return
-    }
-    const finalData = {
-      ...draft,
-      name,
-    }
-    const normalizedCookies = normalizeCookiesJsonForForm(String(finalData.cookiesJson ?? ''))
-    if (normalizedCookies.error) {
-      setLocalError(normalizedCookies.error)
-      return
-    }
-    finalData.cookiesJson = normalizedCookies.normalized || undefined
-    if (connection === 'proxy') {
-      try {
-        const normalized = normalizeProxy(finalData.proxy, finalData.proxyType)
-        if (!normalized.proxy) {
-          setLocalError('Proxy is required')
-          return
-        }
-        Object.assign(finalData, normalized)
-      } catch {
-        setLocalError('Invalid proxy URL or protocol')
-        return
-      }
-    } else if (connection === 'direct') {
-      finalData.proxy = ''
-      finalData.proxyType = ''
-    }
-    setLocalError(null)
-    onSave(finalData)
+  const update = (fields: Partial<ProfileEditValues>) => {
+    setDraft((prev) => ({ ...prev, ...fields }))
+    if (error && error.field in fields) setError(null)
   }
 
-  const fieldProps: FieldProps = { draft, saving, setDraft, setLocalError }
+  const handleSave = () => {
+    const name = draft.name.trim()
+    if (!name) {
+      setError({ field: 'name', message: 'Name is required' })
+      return
+    }
+    const cookies = normalizeCookiesJsonForForm(draft.cookiesJson ?? '')
+    if (cookies.error) {
+      setCookiesOpen(true)
+      setError({ field: 'cookiesJson', message: cookies.error })
+      return
+    }
+    let connection = { proxy: '', proxyType: '' }
+    if (proxyEnabled) {
+      try {
+        connection = normalizeProxy(draft.proxy, draft.proxyType)
+        if (!connection.proxy) {
+          setError({ field: 'proxy', message: 'Proxy is required' })
+          return
+        }
+      } catch {
+        setError({ field: 'proxy', message: 'Invalid proxy URL or protocol' })
+        return
+      }
+    }
+    setError(null)
+    onSave({ ...draft, name, ...connection, cookiesJson: cookies.normalized || undefined })
+  }
 
   return (
-    <div className={cn('flex h-[calc(90vh-10rem)] flex-col', className)}>
-      <ScrollArea className="min-h-0 flex-1 pr-4">
-        <div className="grid gap-5 pb-2">
-          <ProfileNameField {...fieldProps} />
-          <Separator className="bg-panel-muted" />
-          <CookiesField {...fieldProps} />
-          <Separator className="bg-panel-muted" />
-          <ProxyFields {...fieldProps} connection={connection} setConnection={setConnection} />
-          <Separator className="bg-panel-muted" />
-          <FingerprintFields draft={draft} saving={saving} setDraft={setDraft} />
+    <>
+      <div className="min-h-0 overflow-y-auto px-5">
+        <div className="grid gap-3 py-5 sm:grid-cols-[minmax(0,1fr)_10rem]">
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor="profile-name" className="text-xs text-muted-copy">
+              Profile name
+            </Label>
+            <Input
+              id="profile-name"
+              value={draft.name}
+              onChange={(event) => update({ name: event.target.value })}
+              disabled={saving}
+              aria-invalid={error?.field === 'name'}
+              className="font-medium"
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="profile-os" className="text-xs text-muted-copy">
+              Operating system
+            </Label>
+            <Select
+              value={draft.fingerprintOs}
+              onValueChange={(fingerprintOs) => update({ fingerprintOs })}
+              disabled={saving}
+            >
+              <SelectTrigger id="profile-os">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="panel-dropdown">
+                <SelectItem value="windows">Windows</SelectItem>
+                <SelectItem value="macos">macOS</SelectItem>
+                <SelectItem value="linux">Linux</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
-      </ScrollArea>
-      <FormActions
-        localError={localError}
-        saving={saving}
-        onSave={handleSave}
-        onCancel={onCancel}
-      />
-    </div>
+        <div className="grid gap-2 border-t border-line-soft py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-2 text-sm font-medium text-ink">
+              <Globe className="size-4 text-muted-copy" /> Connection
+            </span>
+            <div
+              role="radiogroup"
+              aria-label="Connection"
+              className="flex rounded-lg bg-panel-muted p-0.5"
+            >
+              {['Direct', 'Proxy'].map((label) => (
+                <label key={label} className="cursor-pointer">
+                  <input
+                    type="radio"
+                    name="connection"
+                    className="peer sr-only"
+                    checked={proxyEnabled === (label === 'Proxy')}
+                    disabled={saving}
+                    onChange={() => {
+                      setProxyEnabled(label === 'Proxy')
+                      if (error?.field === 'proxy') setError(null)
+                    }}
+                  />
+                  <span className="block rounded-md px-3 py-1.5 text-xs font-medium text-muted-copy peer-checked:bg-panel peer-checked:text-ink peer-checked:shadow-xs peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
+                    {label}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+          {proxyEnabled && <ProxyFields draft={draft} saving={saving} update={update} />}
+        </div>
+        <CookiesField
+          initialValue={initialCookies}
+          value={draft.cookiesJson ?? ''}
+          onChange={(cookiesJson) => update({ cookiesJson })}
+          saving={saving}
+          invalid={error?.field === 'cookiesJson'}
+          open={cookiesOpen}
+          onToggle={() => setCookiesOpen(!cookiesOpen)}
+        />
+      </div>
+      <div className="shrink-0 border-t border-line bg-panel-subtle px-5 py-3">
+        {error && (
+          <p role="alert" className="mb-2 text-sm wrap-anywhere text-status-danger">
+            {error.message}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onCancel} disabled={saving}>
+            Cancel
+          </Button>
+          <Button onClick={handleSave} disabled={saving}>
+            {saving ? 'Saving…' : 'Save changes'}
+          </Button>
+        </div>
+      </div>
+    </>
   )
 }
