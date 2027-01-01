@@ -53,7 +53,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mode = std::env::args().nth(1).unwrap_or_else(|| "helper".into());
     let mut api_state = api::Api::from_env()?;
     if mode == "supervise" {
-        api_state.bootstrap_ready = Some(Default::default());
+        api_state.commands = Some(Default::default());
     }
     let api_state = Arc::new(api_state);
     let app = if mode == "helper" || mode == "supervise" {
@@ -176,12 +176,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if !seed.success() {
         return Err("Browser cache initialization failed".into());
     }
-    let mut bootstrap = api::worker::bootstrap().spawn()?;
-    let ready = api_state.bootstrap_ready.as_ref().unwrap();
+    let mut bootstrap = api::worker::command("bootstrap").spawn()?;
+    let commands = api_state.commands.as_ref().unwrap();
     tokio::select! {
         result = bootstrap.wait() => {
             if !result?.success() { return Err("Application bootstrap failed".into()); }
-            ready.store(true, std::sync::atomic::Ordering::Release);
+            commands.mark_ready();
             tokio::select! {
                 result = &mut server => { result??; return Err("Native listeners stopped".into()); }
                 _ = shutdown() => {}
@@ -193,6 +193,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(native) = api_state.native.get() {
         native.shutdown().await?;
     }
+    commands.shutdown().await;
     let _ = stop.send(true);
     let _ = tokio::time::timeout(Duration::from_secs(5), server).await;
     Ok(())

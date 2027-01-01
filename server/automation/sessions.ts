@@ -16,11 +16,12 @@ import { addLogContext } from '../shared/logger.js'
 import { withUiDiagnosticContext } from './actions/ui-diagnostics.js'
 
 export type SessionConfig = typeof defaults & {
-  watch_stories: boolean; warmup_topics: string[]; browse_home_feed: boolean; scroll_reels: boolean; warmup_day?: number
+  watch_stories: boolean; warmup_topics: string[]; warmup_labels: string[]; browse_home_feed: boolean; scroll_reels: boolean; warmup_day?: number
 }
 
 export function sessionConfig(input: Record<string, unknown>): SessionConfig {
   const config = { ...defaults, warmup_topics: warmupTopics(input.warmup_topics),
+    warmup_labels: warmupTopics(input.warmup_labels ?? input.warmup_topics),
     browse_home_feed: typeof input.browse_home_feed === 'boolean' ? input.browse_home_feed : browsingFlags.browse_home_feed, scroll_reels: typeof input.scroll_reels === 'boolean' ? input.scroll_reels : browsingFlags.scroll_reels,
     watch_stories: typeof input.watch_stories === 'boolean' ? input.watch_stories : browsingFlags.watch_stories }
   for (const key of Object.keys(defaults) as Array<keyof typeof defaults>) {

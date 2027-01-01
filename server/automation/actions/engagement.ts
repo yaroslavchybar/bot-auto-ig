@@ -63,7 +63,7 @@ export async function engagePost(page: Page, target: Locator,
   context: Pick<FeedPostContext, 'text' | 'relationship'>, topics: readonly string[], budget: WarmupActivityBudget,
   session: BrowseSession, log: ActionLogger, matchesTopic: TopicMatcher = topicContentMatches,
   visit: typeof visitAuthorProfile = visitAuthorProfile, likeOnly = false): Promise<void> {
-  const related = topics.length > 0 && await matchesTopic(context, topics, session)
+  const related = topics.length > 0 && await matchesTopic(context, topics, session, log, target)
   if (!engagementMatches(context, topics, related)) return
   const optional = async (action: string, perform: () => Promise<void>) => {
     try { await perform() }

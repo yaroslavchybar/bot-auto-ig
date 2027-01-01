@@ -9,13 +9,13 @@ test('routine passes tags to browsing, respects revoked access and records the s
     const records: unknown[][] = []
     const result = await runRoutineSession({
       _id: 'a', name: 'Daily', routine: {
-        headless: false, activity: { session_min_minutes: 4 }, interests: [{ label: 'Fishing' }],
+        headless: false, activity: { session_min_minutes: 4 }, interests: [{ label: 'Fishing', description: 'Angling with a rod' }],
       },
     }, 'p', page, () => {}, () => false, {
       ready: async () => true,
       instagram: async () => {},
       session: async (_profile, _automation, settings, _page, _log, shouldStop) => {
-        expect(settings).toEqual({ session_min_minutes: 4, warmup_topics: ['Fishing'] })
+        expect(settings).toEqual({ session_min_minutes: 4, warmup_topics: ['Angling with a rod'], warmup_labels: ['Fishing'] })
         expect(shouldStop()).toBe(false)
         access = !stopped
         return { reason: shouldStop() ? 'stopped' : 'finished', minutes: 1 }

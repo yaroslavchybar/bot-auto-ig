@@ -168,7 +168,7 @@ for (const endsAtBudget of [false, true]) test(`a content surface with no comple
 
 test('topic following lives in the browsing flow and never owns post likes', async () => {
   const s = setup(3)
-  s.context.config = { warmup_topics: ['Fishing'], watch_stories: false }
+  s.context.config = { warmup_topics: ['Angling with a rod'], warmup_labels: ['Fishing'], watch_stories: false }
   s.deps.follow = async (_page, topics, budget, session, request, _log, _deps, interlude) => {
     assert.deepEqual(topics, ['Fishing'])
     assert.equal(request, s.context.request); assert.ok(session.end < s.context.deadline)

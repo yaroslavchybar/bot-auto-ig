@@ -96,7 +96,7 @@ export async function runBrowseFeedSession(page: Page, context: FeedSessionConte
   if (unreadNotifications && !stopped()) await deps.notifications(page, log, session)
   if (stopped()) return 'stopped'
   const home = config.browse_home_feed !== false
-  const topics = warmupTopics(config.warmup_topics)
+  const topics = warmupTopics(config.warmup_labels ?? config.warmup_topics)
   const stories = config.watch_stories !== false && context.unseenStories
   if (home || stories) await deps.home(page, log, session)
   if (stopped()) return 'stopped'

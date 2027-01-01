@@ -1,10 +1,14 @@
 import { validateBrowsingRanges } from '../server/shared/browsingSettings'
 import { v } from 'convex/values'
 import { validateInterests } from '../server/shared/interests'
+import { validateAiSettings } from '../server/shared/aiSettings'
 
 export const routineValidator = v.object({
   activity: v.record(v.string(), v.union(v.number(), v.boolean(), v.string())),
-  interests: v.optional(v.array(v.object({ label: v.string() }))),
+  interests: v.optional(v.array(v.object({ label: v.string(), description: v.string() }))),
+  ai: v.optional(v.object({
+    interestMatch: v.optional(v.object({ model: v.string(), prompt: v.string() })),
+  })),
   headless: v.boolean(),
   warmupMinPosts: v.optional(v.number()),
   warmupMaxPosts: v.optional(v.number()),
@@ -18,12 +22,13 @@ export const defaultRoutine: RoutinePolicy = {
   warmupMaxPosts: 9,
 }
 
-export const warmupPostRange = (p?: RoutinePolicy) =>
+export const warmupPostRange = (p?: Pick<RoutinePolicy, 'warmupMinPosts' | 'warmupMaxPosts'>) =>
   [p?.warmupMinPosts ?? 9, p?.warmupMaxPosts ?? 9] as const
 export const randomInRange = ([min, max]: readonly [number, number]) =>
   min + Math.floor(Math.random() * (max - min + 1))
 
 export function validateRoutine(p: RoutinePolicy) {
+  validateAiSettings(p.ai)
   validateInterests(p.interests ?? [])
   const [min, max] = warmupPostRange(p)
   if (!Number.isInteger(min) || !Number.isInteger(max) || min < 3 || max < min || max > 100)

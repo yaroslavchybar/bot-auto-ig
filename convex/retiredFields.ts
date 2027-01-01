@@ -42,17 +42,22 @@ export const storedRoutine = v.object({
   followingEnabled: oldFlag,
   notificationDmsEnabled: oldFlag,
   outreach: v.optional(v.record(v.string(), v.any())),
-  ai: v.optional(v.record(v.string(), v.any())),
+  ai: v.optional(v.object({
+    ...routineValidator.fields.ai.fields,
+    profileScreening: v.optional(v.any()),
+    leadPostPerson: v.optional(v.any()),
+  })),
   unfollowMinDays: oldNumber,
   unfollowMaxDays: oldNumber,
 })
 
-export function currentRoutine(policy: RoutinePolicy): RoutinePolicy {
-  const { activity, headless, interests, warmupMinPosts, warmupMaxPosts } = policy
+export function currentRoutine(policy: typeof storedRoutine.type): RoutinePolicy {
+  const { activity, headless, ai, interests, warmupMinPosts, warmupMaxPosts } = policy
   return {
     activity,
     headless,
-    ...(interests && { interests: interests.map(({ label }) => ({ label })) }),
+    ...(ai && { ai: ai.interestMatch ? { interestMatch: ai.interestMatch } : {} }),
+    ...(interests && { interests: interests.map(({ label, description }) => ({ label, description: description?.trim() || label })) }),
     ...(warmupMinPosts !== undefined && { warmupMinPosts }),
     ...(warmupMaxPosts !== undefined && { warmupMaxPosts }),
   }

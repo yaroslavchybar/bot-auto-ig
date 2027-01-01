@@ -12,7 +12,7 @@ export const run = internalMutation({
   args: {},
   handler: async (ctx) => {
     for (const table of tables) {
-      const name = 'simplify-automations-v1-' + table
+      const name = table === 'automations' ? 'restore-content-interests-v1' : 'simplify-automations-v1-' + table
       const state = await ctx.db.query('runtimeMigrations').withIndex('by_name', q => q.eq('name', name)).unique()
       if (state?.done) continue
       const batch = await ctx.db.query(table).paginate({

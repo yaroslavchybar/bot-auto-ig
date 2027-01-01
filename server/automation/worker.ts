@@ -18,6 +18,7 @@ import {
 } from '../shared/convexRealtime.js'
 import { prepareBrowsingDay } from './sessions.js'
 import { runRoutineSession } from './routine.js'
+import { withAiSettings } from './ai-settings.js'
 import { postModelUpdateInSession } from '../ig-accounts/warmup.js'
 import { setupModelInSession } from '../ig-accounts/profile-setup.js'
 import { routineReady, routineRecordSession } from '../shared/convexClient.js'
@@ -25,6 +26,7 @@ import { orderProfileQueue } from './profile-queue.js'
 import logger, { logOperation, addLogContext, currentLogScope, type LogScope } from '../shared/logger.js'
 import type { ActionLogger } from './actions/shared.js'
 import { captureConsole } from '../logs/console.js'
+import { attachSessionDecisions } from './actions/session-decision.js'
 import { observeAutomationUi } from './actions/observe-ui.js'
 import { loadFullRuntimeSnapshot } from './readiness.js'
 export { loadFullRuntimeSnapshot } from './readiness.js'
@@ -129,6 +131,7 @@ async function withProfile(
     let session: BrowserSession | undefined
     let closing: Promise<void> | undefined
     let failure: unknown
+    let detachDecisions = () => {}
     let stopUiDiagnostics = () => {}
     const close = () => session ? (closing ??= Promise.resolve().then(() => session!.close())) : Promise.resolve()
     try {
@@ -142,6 +145,13 @@ async function withProfile(
         automationId: automationId,
       })
       addLogContext({ displayNum: session.display?.displayNum, vncPort: session.display?.vncPort })
+      if (session.display) {
+        const display = session.display
+        detachDecisions = attachSessionDecisions(session.page, decision => {
+          void event('session_decision', { automationId, profileName: profile.name,
+            displayId: display.id, decision }).catch(() => {})
+        })
+      }
       await run(session)
       await close()
       if (shouldStop()) addLogContext({ outcome: 'cancelled' })
@@ -163,6 +173,7 @@ async function withProfile(
       })
       throw error
     } finally {
+      detachDecisions()
       await close().catch(error => {
         if (error !== failure) log({ event: 'automation.profile_cleanup_failed', error, outcome: 'error' })
       })
@@ -217,7 +228,8 @@ async function runRoutineProfile(options: {
     if (!await prepareBrowsingDay(profile.id, routine.activity ?? {})) return
     let hadActivity = false
     await withProfile(profile, { headless: routine.headless, openSession: deps.openSession, automationId }, async session => {
-      hadActivity = await deps.runSession(automation, profile.id, session.page, log, shouldStop, undefined, () => access) === true
+      hadActivity = await withAiSettings(routine.ai,
+        () => deps.runSession(automation, profile.id, session.page, log, shouldStop, undefined, () => access)) === true
       const modelId = automation.modelIds?.length === 1 ? automation.modelIds[0] : undefined
       if (modelId && !shouldStop() && access) {
         hadActivity = await deps.setupModel(profile.id, automationId, session.page, log,

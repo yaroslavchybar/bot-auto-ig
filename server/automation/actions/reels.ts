@@ -11,6 +11,7 @@ import { engagePost } from './engagement.js'
 import { clickAction, clickLiveAction } from './action-locator.js'
 import { nativeWheelFor, type NativeWheel } from '../../browser/desktopPointer.js'
 import { positionScrollCursor } from './mouse.js'
+import { publishSessionDecision } from './session-decision.js'
 import {
   numeric,
   random,
@@ -186,6 +187,7 @@ async function waitForSettle(page: Page, session: BrowseSession, log: ActionLogg
 export async function advanceReel(page: Page, session: BrowseSession, log: ActionLogger = () => {},
   wheel: NativeWheel | undefined = nativeWheelFor(page)): Promise<boolean> {
   session.check()
+  publishSessionDecision(page, null)
   const before = reelId(page.url())
   const changed = () => { const id = reelId(page.url()); return !!id && id !== before }
   let stage = 'next_button'
@@ -281,7 +283,8 @@ export async function watchReels(
       continue
     }
     const post = video.locator('xpath=ancestor::*[ancestor::main][count(.//video)=1][last()]')
-    const related = topics.length > 0 && await matchesTopic(context, topics, session)
+    if (topics.length) await session.wait(random(500, 1200))
+    const related = topics.length > 0 && await matchesTopic(context, topics, session, log, post)
     if (!feedPostMatches(context, topics, related)) {
       log({ event: 'automation.warmup.reel_off_topic', message: 'Skipped a reel outside the selected topics' })
       if (!await advance()) break

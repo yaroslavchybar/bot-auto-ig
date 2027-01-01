@@ -9,7 +9,8 @@ test('migration preserves schedules, budgets, tags, cookies, post progress and a
     const t = createConvexTest()
     const routine = {
       ...defaultRoutine, activity: { session_min_minutes: 4 },
-      interests: [{ label: 'Fishing' }], warmupMinPosts: 4,
+      interests: [{ label: 'Fishing', description: 'Angling trips' }, { label: 'Art', description: 'Art' }], warmupMinPosts: 4,
+      ai: { interestMatch: { model: 'liquid/d1-ultra', prompt: 'Only fishing and art.' } },
     }
     const ids = await t.run(async ctx => {
       const modelId = await ctx.db.insert('models', { name: 'Test', createdAt: 1 })
@@ -19,8 +20,8 @@ test('migration preserves schedules, budgets, tags, cookies, post progress and a
       })
       const automation = await ctx.db.insert('automations', {
         name: 'Test', createdAt: 1, updatedAt: 1, modelIds: [modelId],
-        routine: { ...routine, interests: [{ label: 'Fishing', description: 'Old prompt' }],
-          initialDms: 3, maxDms: 30, outreachEnabled: true, outreach: { message: 'Hi' }, ai: {} },
+        routine: { ...routine, interests: [routine.interests[0], { label: 'Art' }],
+          initialDms: 3, maxDms: 30, outreachEnabled: true, outreach: { message: 'Hi' }, ai: { ...routine.ai, profileScreening: {}, leadPostPerson: {} } },
       })
       const progress = await ctx.db.insert('accountProgress', {
         profileId, activeDays: 12, nextRunAt: 1500, updatedAt: 1, outreachUsedToday: 2, outreachAllowanceToday: 3,

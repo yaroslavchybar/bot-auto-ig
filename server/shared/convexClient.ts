@@ -184,7 +184,8 @@ export async function profilesUpdateByName(
 
 export type DbAutomationRow = {
   modelIds?: string[]
-  routine?: { activity: Record<string, number | boolean | string>; headless: boolean; interests?: { label: string }[];
+  routine?: { activity: Record<string, number | boolean | string>; headless: boolean; interests?: { label: string; description?: string }[];
+    ai?: import('./aiSettings.js').AiSettings;
   }
   _id: string
   name: string

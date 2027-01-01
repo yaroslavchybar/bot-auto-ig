@@ -97,7 +97,8 @@ test('Home feed always classifies content and never navigates to Reels', () => {
     await replace('./server/automation/actions/viewing.ts', {
       viewContent: async () => { now += 31_000; return true },
     })
-    const matcher = async () => {
+    const matcher = async (_context, _topics, _session, _log, target) => {
+      assert.equal(target, post, 'topic screenshot must use the current feed article')
       decisions++; if (mode === 'match') stopped = true; return mode !== 'off-topic'
     }
     await replace('./server/automation/actions/reels.ts', {

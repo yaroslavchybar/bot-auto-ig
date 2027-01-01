@@ -6,6 +6,9 @@ import { defaultRoutine } from '../../convex/routinePolicy'
 import { RoutinePopup } from '@/features/automations/components/RoutinePopup'
 import { mount } from './mount'
 
+import { apiFetch } from '@/lib/api'
+
+vi.mock('@/lib/api', () => ({ apiFetch: vi.fn() }))
 vi.mock('convex/react', () => ({ useMutation: vi.fn(), useQuery: vi.fn() }))
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ children }: { children: ReactNode }) => children,
@@ -46,7 +49,7 @@ test('new automation footer names the first missing requirement', async () => {
   view = mount()
   await view.render(<RoutinePopup onClose={() => {}} />)
   const tabs = document.querySelectorAll('nav[aria-label="Automation settings"] button')
-  expect(Array.from(tabs, tab => tab.textContent)).toEqual(['General', 'Warm-up', 'Profiles', 'Interests'])
+  expect(Array.from(tabs, tab => tab.textContent)).toEqual(['General', 'Warm-up', 'Profiles', 'Interests', 'AI settings'])
   expect(document.querySelector('footer')?.textContent).toContain('Add a name')
   const create = [...document.querySelectorAll('button')].find(
     (item) => item.textContent === 'Create automation',
@@ -136,10 +139,46 @@ test('post targets load, reject reversed ranges, and save', async () => {
   )
 })
 
-test('interests save the entered phrases', async () => {
+test('the AI tab loads saved settings, edits a prompt, validates it, and saves with the automation', async () => {
   const save = vi.fn().mockResolvedValue(undefined)
   vi.mocked(useQuery).mockReturnValue([])
   vi.mocked(useMutation).mockReturnValue(Object.assign(save, { withOptimisticUpdate: () => { throw new Error('Unused') } }))
+  const ai = { interestMatch: { model: 'liquid/d1-ultra', prompt: 'Fishing content.' } }
+  const automation = { _id: 'automation', name: 'Routine', modelIds: ['model'],
+    routine: { ...defaultRoutine, ai } } as unknown as Doc<'automations'>
+  view = mount()
+  await view.render(<RoutinePopup automation={automation} onClose={() => {}} />)
+  await click('AI settings')
+  expect(document.body.textContent).not.toContain('Profile screening')
+  const input = document.querySelector<HTMLTextAreaElement>('#ai-interestMatch-prompt')!
+  expect(input.value).toBe('Fishing content.')
+  expect(document.querySelector('#ai-interestMatch-model')?.textContent).toContain('liquid/d1-ultra')
+  await act(async () => document.querySelector('#ai-interestMatch-model')!.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+  ))
+  const option = [...document.querySelectorAll('[role="option"]')].find(node => node.textContent === 'respan/span-02')!
+  await act(async () => option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  expect(document.querySelector('#ai-interestMatch-model')?.textContent).toContain('respan/span-02')
+  const edit = async (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await edit(' ')
+  expect(document.querySelector('footer')?.textContent).toContain('AI prompts must be')
+  await edit('Fishing techniques and catches only.')
+  expect(document.querySelector<HTMLTextAreaElement>('#ai-interestMatch-prompt')?.value).toBe('Fishing techniques and catches only.')
+  await click('Save changes')
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ routine: expect.objectContaining({
+    ai: { interestMatch: { model: 'respan/span-02', prompt: 'Fishing techniques and catches only.' } },
+  }) }))
+})
+
+test('interests add separate AI-rewritten tags, retain combinations, and save all descriptions', async () => {
+  const save = vi.fn().mockResolvedValue(undefined)
+  vi.mocked(useQuery).mockReturnValue([])
+  vi.mocked(useMutation).mockReturnValue(Object.assign(save, { withOptimisticUpdate: () => { throw new Error('Unused') } }))
+  vi.mocked(apiFetch).mockResolvedValueOnce({ description: 'Content featuring dancing or singing performances.' })
+    .mockResolvedValueOnce({ description: 'Fishing techniques and angling trips.' })
   const automation = { _id: 'automation', name: 'Routine', modelIds: ['model'], routine: defaultRoutine } as unknown as Doc<'automations'>
   view = mount()
   await view.render(<RoutinePopup automation={automation} onClose={() => {}} />)
@@ -160,7 +199,36 @@ test('interests save the entered phrases', async () => {
   await click('Add interest')
   await click('Save changes')
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ routine: expect.objectContaining({ interests: [
-    { label: 'dancing, singing' },
-    { label: 'fishing content' },
+    { label: 'dancing, singing', description: 'Content featuring dancing or singing performances.' },
+    { label: 'fishing content', description: 'Fishing techniques and angling trips.' },
+  ] }) }))
+})
+
+test('an interest edit requires a new AI interpretation and failed rewriting keeps the draft', async () => {
+  const save = vi.fn().mockResolvedValue(undefined)
+  vi.mocked(useQuery).mockReturnValue([])
+  vi.mocked(useMutation).mockReturnValue(Object.assign(save, { withOptimisticUpdate: () => { throw new Error('Unused') } }))
+  vi.mocked(apiFetch).mockRejectedValueOnce(new Error('AI unavailable'))
+    .mockResolvedValueOnce({ description: 'Fishing content excluding competitions.' })
+  const automation = { _id: 'automation', name: 'Routine', modelIds: ['model'],
+    routine: { ...defaultRoutine, interests: [{ label: 'fishing', description: 'Fishing content.' }] } } as unknown as Doc<'automations'>
+  view = mount()
+  await view.render(<RoutinePopup automation={automation} onClose={() => {}} />)
+  await click('Interests')
+  await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Edit fishing"]')!.click())
+  const input = document.querySelector<HTMLInputElement>('#routine-interest')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'fishing, no competitions')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await click('Update interest')
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe('AI unavailable')
+  expect(input.value).toBe('fishing, no competitions')
+  await click('Save changes')
+  expect(save).not.toHaveBeenCalled()
+  await click('Update interest')
+  await click('Save changes')
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ routine: expect.objectContaining({ interests: [
+    { label: 'fishing, no competitions', description: 'Fishing content excluding competitions.' },
   ] }) }))
 })

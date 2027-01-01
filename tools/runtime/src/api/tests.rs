@@ -1,5 +1,5 @@
 use super::*;
-use crate::test_support::Fixture;
+use crate::test_support::{body, Fixture};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[tokio::test]
@@ -237,12 +237,137 @@ async fn bounded_json_handles_large_prefixed_data_and_rejects_oversized_bodies()
 }
 
 #[tokio::test]
-async fn native_routes_fail_closed() {
+async fn streamed_json_body_limit_returns_413_and_releases_capacity() {
+    let worker = Fixture::start(|request| async {
+        match axum::body::to_bytes(request.into_body(), 100).await {
+            Ok(bytes) => bytes.into_response(),
+            Err(_) => StatusCode::BAD_REQUEST.into_response(),
+        }
+    })
+    .await;
     let mut state = Api::from_env().unwrap();
     Arc::get_mut(&mut state.auth).unwrap().bypass = true;
+    state.worker_url = worker.url.clone();
+    state.slots = Arc::new(Semaphore::new(1));
+    let slots = state.slots.clone();
+    let state = Arc::new(state);
+    let router = Router::new()
+        .route(
+            "/upload",
+            axum::routing::post(move |State(state): State<Arc<Api>>, request: Request| {
+                proxy_interest(state, request, 8)
+            })
+            .layer(RequestBodyLimitLayer::new(8)),
+        )
+        .with_state(state.clone())
+        .layer(middleware::from_fn_with_state(state, policy));
+    let public = Fixture::router(router).await;
+    let stream =
+        futures_util::stream::iter([Ok::<_, std::io::Error>(vec![0u8; 4]), Ok(vec![0u8; 8])]);
+    let response = reqwest::Client::new()
+        .post(format!("{}/upload", public.url))
+        .body(reqwest::Body::wrap_stream(stream))
+        .timeout(Duration::from_secs(3))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    response.bytes().await.unwrap();
+    tokio::task::yield_now().await;
+    assert_eq!(slots.available_permits(), 1);
+}
+
+#[tokio::test]
+async fn public_api_proxies_only_json_rewrites_and_native_routes_fail_closed() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let observed = calls.clone();
+    let worker = Fixture::start(move |request| {
+        let observed = observed.clone();
+        async move {
+            observed.fetch_add(1, Ordering::SeqCst);
+            assert_eq!(request.uri().path(), "/commands/interests.post.rewrite");
+            assert_eq!(request.headers()["authorization"], "Bearer worker-key");
+            assert_eq!(request.headers()["x-request-id"], "fixture-request-123");
+            assert!(request.headers().get("x-worker-params").is_none());
+            assert!(request.headers().get("x-worker-method").is_none());
+            let input = body(request).await;
+            if input["label"] == "limited" {
+                return (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    [("retry-after", "60")],
+                    Json(json!({"error":"limited"})),
+                )
+                    .into_response();
+            }
+            if input["label"] == "malformed" {
+                return "not JSON".into_response();
+            }
+            assert_eq!(input, json!({"label":"fishing"}));
+            Json(json!({"description":"Fishing techniques"})).into_response()
+        }
+    })
+    .await;
+    let mut state = Api::from_env().unwrap();
+    Arc::get_mut(&mut state.auth).unwrap().bypass = true;
+    state.worker_url = worker.url.clone();
     state.key = "worker-key".into();
     let public = Fixture::router(router(Arc::new(state))).await;
     let client = reqwest::Client::new();
+    let rewrite = format!("{}/api/automations/interests/rewrite", public.url);
+    let result = client
+        .post(&rewrite)
+        .header("x-request-id", "fixture-request-123")
+        .json(&json!({"label":"fishing"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(result.status(), StatusCode::OK);
+    assert_eq!(result.headers()["x-request-id"], "fixture-request-123");
+    assert_eq!(
+        result.json::<Value>().await.unwrap(),
+        json!({"description":"Fishing techniques"})
+    );
+    let limited = client
+        .post(&rewrite)
+        .header("x-request-id", "fixture-request-123")
+        .json(&json!({"label":"limited"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(limited.headers()["retry-after"], "60");
+    assert_eq!(
+        client
+            .post(&rewrite)
+            .header("x-request-id", "fixture-request-123")
+            .json(&json!({"label":"malformed"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::BAD_GATEWAY
+    );
+    let before = calls.load(Ordering::SeqCst);
+    assert_eq!(
+        client
+            .post(&rewrite)
+            .body("invalid")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        client
+            .post(&rewrite)
+            .body(vec![0; 4097])
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
     for (method, path) in [
         (Method::GET, "/api/profiles/"),
         (Method::GET, "/api/profiles/by-id?id=profile"),
@@ -263,6 +388,11 @@ async fn native_routes_fail_closed() {
             StatusCode::SERVICE_UNAVAILABLE
         );
     }
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        before,
+        "native operations and rejected bodies must not reach Bun"
+    );
 }
 
 #[tokio::test]
@@ -389,6 +519,20 @@ async fn public_events_are_native_and_filter_topics_without_a_bun_worker() {
     .await
     .unwrap();
     assert_eq!(received, payload);
+    let decision = json!({"type":"session_decision", "displayId":"lease-1",
+        "decision":{"kind":"interest","status":"complete","confidence":0.87,"related":true}});
+    state.events.send(decision.clone()).unwrap();
+    let received = tokio::time::timeout(Duration::from_secs(1), async {
+        while let Some(Ok(message)) = socket.next().await {
+            if message.is_text() {
+                return serde_json::from_str::<Value>(&message.into_text().unwrap()).unwrap();
+            }
+        }
+        panic!("Native event feed ended")
+    })
+    .await
+    .unwrap();
+    assert_eq!(received, decision);
     socket.close(None).await.unwrap();
 }
 

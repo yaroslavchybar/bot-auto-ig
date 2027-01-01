@@ -1,5 +1,11 @@
+import {
+  isSessionDecision,
+  type SessionDecision,
+} from '../../../../../server/shared/sessionDecision'
+
 export type DisplaySession = {
   id?: string
+  decision?: SessionDecision | null
   automationId: string
   profileName: string
   vncPort: number
@@ -10,6 +16,7 @@ export type DisplaySession = {
 type DisplayEvent = {
   id?: unknown
   displayId?: unknown
+  decision?: unknown
   type?: unknown
   status?: unknown
   automationId?: unknown
@@ -93,6 +100,18 @@ export function normalizeSessions(input: unknown): DisplaySession[] {
   return out
 }
 
+export function mergeSessionSnapshot(
+  current: DisplaySession[],
+  incoming: unknown,
+): DisplaySession[] {
+  return normalizeSessions(incoming).map((session) => {
+    const previous =
+      session.id &&
+      current.find((item) => item.id === session.id && sessionKey(item) === sessionKey(session))
+    return previous ? { ...session, decision: previous.decision } : session
+  })
+}
+
 export function applyDisplayEvent(sessions: DisplaySession[], event: unknown): DisplaySession[] {
   if (!event || typeof event !== 'object') return sessions
 
@@ -100,6 +119,22 @@ export function applyDisplayEvent(sessions: DisplaySession[], event: unknown): D
   const eventType = String(item.type || '')
   const automationId = getEventAutomationId(item)
   const profileName = String(item.profileName ?? '').trim()
+
+  if (eventType === 'session_decision') {
+    if (
+      typeof item.displayId !== 'string' ||
+      (item.decision !== null && !isSessionDecision(item.decision))
+    )
+      return sessions
+    const decision = item.decision as SessionDecision | null
+    return sessions.map((session) =>
+      session.id === item.displayId &&
+      session.automationId === automationId &&
+      session.profileName === profileName
+        ? { ...session, decision }
+        : session,
+    )
+  }
 
   if (eventType === 'display_allocated') {
     const vncPort = toNumber(item.vncPort)

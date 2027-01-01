@@ -10,9 +10,20 @@ import { isUserHref } from './guards.js'
 import { assertInstagramReady } from './instagram-state.js'
 import { BrowseSession } from './session.js'
 import { random, type ActionLogger } from './shared.js'
-import { topicContentMatches, type TopicMatcher } from './topic-intent.js'
 import { performProfileFollow } from './follow-safety.js'
 import { searchExplore } from './explore.js'
+
+function words(value: string) {
+  return value.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu)?.join(' ') ?? ''
+}
+
+export function profileMatchesTopics(text: string, topics: readonly string[]) {
+  const content = ' ' + words(text) + ' '
+  return topics.some(topic => {
+    const phrase = words(topic)
+    return phrase !== '' && content.includes(' ' + phrase + ' ')
+  })
+}
 
 async function ownUsername(page: Page) {
   const navigationPath = await page.locator('a').filter({ has: page.locator('img[alt$="\'s profile picture"]') })
@@ -23,13 +34,12 @@ async function ownUsername(page: Page) {
 }
 
 const dependencies = { beginFollow: warmupBeginFollow, confirmFollow: warmupConfirmFollow, ownUsername,
-  follow: performProfileFollow, pauseFollows: warmupPauseFollows, topic: topicContentMatches, search: searchExplore }
+  follow: performProfileFollow, pauseFollows: warmupPauseFollows, search: searchExplore }
 
 export async function followTopicAccounts(page: Page, interests: string | readonly string[], budget: WarmupActivityBudget,
-  session: BrowseSession, request: Omit<WarmupFollowRequest, 'username'>, log: ActionLogger, deps: Omit<typeof dependencies, 'topic'> & { topic?: TopicMatcher } = dependencies,
+  session: BrowseSession, request: Omit<WarmupFollowRequest, 'username'>, log: ActionLogger, deps = dependencies,
   interlude?: () => Promise<boolean>): Promise<void> {
   const topics = warmupTopics(interests)
-  const matchesTopic = deps.topic ?? topicContentMatches
   if (!topics.length || !budget.remaining('profiles') || !budget.remaining('follows')) return
   session.check()
   const recover = async (error: unknown, action: string) => {
@@ -60,7 +70,8 @@ export async function followTopicAccounts(page: Page, interests: string | readon
       await header.waitFor({ state: 'visible', timeout: session.timeout(10_000) })
       await allowed()
       const text = await header.innerText()
-      if (!await matchesTopic({ text, relationship: 'not-followed' }, topics, session)) {
+      session.check()
+      if (!profileMatchesTopics(text, topics)) {
         log({ event: 'automation.warmup.account_off_topic', targetUsername: href.split('/')[1] })
         continue
       }

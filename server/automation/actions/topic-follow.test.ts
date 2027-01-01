@@ -3,9 +3,17 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Page } from 'playwright-core'
 import { errors } from 'playwright-core'
-import { followTopicAccounts } from './topic-follow.js'
+import { followTopicAccounts, profileMatchesTopics } from './topic-follow.js'
 import { WarmupActivityBudget } from '../../shared/warmupPlan.js'
 import { BrowseSession } from './session.js'
+
+test('profile topics match whole words and phrases locally', () => {
+  const matches = (text: string) => profileMatchesTopics(text, ['art', 'Trail running'])
+  expect(matches('Party')).toBe(false)
+  expect(matches('Modern #Art')).toBe(true)
+  expect(matches('trail-running')).toBe(true)
+  expect(matches('')).toBe(false)
+})
 
 function setup(bio = 'Fitness coach', caption = 'Fitness workout', authorize = true, candidates = ['/self/', '/trainer/']) {
   let url = 'https://www.instagram.com/', followed = false
@@ -33,10 +41,6 @@ function setup(bio = 'Fitness coach', caption = 'Fitness workout', authorize = t
     search: async (_page, query) => { assert.equal(query, 'fitness'); return true },
     follow: async (_page, allowed, click, confirmed) => { if (!await allowed()) return false; await click(); await confirmed(); return true },
     pauseFollows: async () => {},
-    topic: async (context, topics) => {
-      assert.deepEqual(topics, ['fitness'])
-      return context.text.toLowerCase().includes('fitness')
-    },
     ownUsername: async () => 'self',
     beginFollow: async () => { calls.push('authorize'); return authorize },
     confirmFollow: async () => { calls.push('confirm-follow') },

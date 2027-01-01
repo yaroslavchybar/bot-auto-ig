@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { toast } from 'sonner'
-import { Flame, Heart, Settings2, Users } from 'lucide-react'
+import { BrainCircuit, Flame, Heart, Settings2, Users } from 'lucide-react'
 import { api } from '../../../../../convex/_generated/api'
 import type { Doc, Id } from '../../../../../convex/_generated/dataModel'
 import {
@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/select'
 import { getAutomationDisplayStatus, getStatusColor, getStatusLabel } from '../types'
 import { RoutineProfiles } from './RoutineProfiles'
+import { RoutineAi } from './RoutineAi'
 import { RoutineInterests } from './RoutineInterests'
 import {
   Field,
@@ -38,6 +39,7 @@ const tabs = [
   { id: 'warmup', label: 'Warm-up', icon: Flame },
   { id: 'profiles', label: 'Profiles', icon: Users },
   { id: 'interests', label: 'Interests', icon: Heart },
+  { id: 'ai', label: 'AI settings', icon: BrainCircuit },
 ] as const
 
 type TabId = (typeof tabs)[number]['id']
@@ -299,6 +301,8 @@ export function RoutinePopup({
               <RoutineInterests value={policy.interests ?? []} disabled={formDisabled}
                 onPendingChange={setInterestPending} onChange={value => change('interests', value)} />
             </div>
+
+            {tab === 'ai' && <RoutineAi value={policy.ai} disabled={formDisabled} onChange={value => change('ai', value)} />}
 
             {tab === 'profiles' &&
               (automation ? (

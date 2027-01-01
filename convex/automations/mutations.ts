@@ -72,8 +72,9 @@ export const update = mutation({
 		if (existing.status === "running" || (existing.routine && (existing.isActive || existing.status === 'pending'))) {
 			throw new DomainError('CONFLICT', "Disable the automation and wait for the current session to stop before editing");
 		}
-		if (updates.routine || existing.routine) {
-			validateRoutine(updates.routine ?? existing.routine!);
+		const routine = updates.routine ?? (existing.routine && currentRoutine(existing.routine));
+		if (routine) {
+			validateRoutine(routine);
 			await assertModelAvailable(ctx, normalizeModelIds(updates.modelIds ?? existing.modelIds), id);
 		}
 
@@ -91,7 +92,6 @@ export const update = mutation({
 		if (updates.routine) {
           await ctx.db.patch(id, { routine: updates.routine });
         }
-        const routine = updates.routine ?? existing.routine;
         if (routine) {
           const previousRange = warmupPostRange(existing.routine);
           const nextRange = warmupPostRange(routine);
@@ -130,7 +130,7 @@ export const duplicate = mutation({
 		const existing = await ctx.db.get(args.id);
 		if (!existing) throw new DomainError('NOT_FOUND', "Automation not found");
 
-		if (existing.routine) validateRoutine(existing.routine);
+		if (existing.routine) validateRoutine(currentRoutine(existing.routine));
 		const now = Date.now();
 		const name = args.newName?.trim() || `${existing.name} (copy)`;
 
@@ -160,7 +160,7 @@ export const setActive = mutation({
         if (args.isActive) {
           await assertAssignments(ctx, { ...automation, isActive: true });
           if (automation.routine) {
-            validateRoutine(automation.routine);
+            validateRoutine(currentRoutine(automation.routine));
             await assertModelAvailable(ctx, normalizeModelIds(automation.modelIds), args.id);
           }
         }
